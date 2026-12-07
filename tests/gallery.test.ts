@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { PRELOAD_AHEAD } from "@/constants/gallery";
+import {
+  GALLERY_PAGE_SIZE,
+  MAX_GALLERY_PAGE_SIZE,
+  PRELOAD_AHEAD,
+} from "@/constants/gallery";
 import { aspectRatio, coerceLayout, neighbours, upcoming, withFreshHead, withOlder } from "@/utils/gallery";
+import { coercePageSize } from "@/utils/media-view";
 import { type MediaView } from "@/types/media";
 
 describe("gallery layouts", () => {
@@ -121,5 +126,22 @@ describe("keeping the wall up to date", () => {
   it("ignores a photograph the older page repeats", () => {
     const older = [shot("a", 10), shot("z", 5)];
     expect(ids(withOlder(held, older))).toEqual(["c", "b", "a", "z"]);
+  });
+});
+
+describe("how many photographs one request asks for", () => {
+  it("lets a laptop and a desktop ask for two and three pages' worth", () => {
+    expect(coercePageSize(String(GALLERY_PAGE_SIZE * 2))).toBe(100);
+    expect(coercePageSize(String(GALLERY_PAGE_SIZE * 3))).toBe(150);
+  });
+
+  it("falls back to a phone's page when the ask is missing or nonsense", () => {
+    for (const value of [null, "", "abc", "0", "-5", "12.5"]) {
+      expect(coercePageSize(value), String(value)).toBe(GALLERY_PAGE_SIZE);
+    }
+  });
+
+  it("never goes past the cap", () => {
+    expect(coercePageSize("100000")).toBe(MAX_GALLERY_PAGE_SIZE);
   });
 });

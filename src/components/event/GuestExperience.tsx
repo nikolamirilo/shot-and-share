@@ -3,10 +3,14 @@
 import { useEffect, useState } from "react";
 
 import { GuestGallery } from "@/components/event/guest-gallery/GuestGallery";
+import { cx } from "@/components/ui";
 import { Uploader } from "@/components/upload/Uploader";
 import type { UploadVariant } from "@/lib/appearance/variants";
 import { markOpened } from "@/lib/client/upload";
 import { type GalleryLayout } from "@/constants/gallery";
+
+/** Lines up with the cover title. */
+const COLUMN = "mx-auto max-w-3xl px-4 sm:px-5";
 
 export function GuestExperience({
   token,
@@ -41,19 +45,22 @@ export function GuestExperience({
 
   return (
     <>
-      <Uploader
-        token={token}
-        variant={uploadVariant}
-        allowVideo={allowVideo}
-        maxFileBytes={maxFileBytes}
-        remainingBytes={remainingBytes}
-        onUploaded={() => setRefreshKey((k) => k + 1)}
-      />
+      <div className={COLUMN}>
+        <Uploader
+          token={token}
+          variant={uploadVariant}
+          allowVideo={allowVideo}
+          maxFileBytes={maxFileBytes}
+          remainingBytes={remainingBytes}
+          onUploaded={() => setRefreshKey((k) => k + 1)}
+        />
+      </div>
       {galleryVisible && (
         <GuestGallery
           token={token}
           refreshKey={refreshKey}
           layout={galleryLayout}
+          className={cx(COLUMN, "lg:max-w-[120rem] lg:px-8")}
         />
       )}
     </>

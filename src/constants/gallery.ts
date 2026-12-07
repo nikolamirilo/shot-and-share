@@ -1,5 +1,14 @@
-/** How many photographs one gallery request returns. */
+/** How many photographs one gallery request returns on a phone. */
 export const GALLERY_PAGE_SIZE = 50;
+
+/** Bigger screens load more per request: laptop 2x, desktop 3x. Widest first. */
+export const SCREEN_SCALES = [
+  { query: "(min-width: 100rem)", scale: 3 },
+  { query: "(min-width: 64rem)", scale: 2 },
+] as const;
+
+/** The most one gallery request may ask for. */
+export const MAX_GALLERY_PAGE_SIZE = GALLERY_PAGE_SIZE * SCREEN_SCALES[0].scale;
 
 /** Newest arrivals, or the evening in the order it happened. */
 export const GALLERY_SORTS = [

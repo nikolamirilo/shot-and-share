@@ -107,7 +107,7 @@ export default async function GuestPage({
         />
       </div>
 
-      <main className="mx-auto max-w-3xl px-4 pb-16 pt-6 sm:px-5 sm:pb-20 sm:pt-8">
+      <main className="pb-16 pt-6 sm:pb-20 sm:pt-8">
         <GuestExperience
           token={token}
           eventId={event.id}

@@ -19,24 +19,26 @@ import { type MediaView } from "@/types/media";
 const STEPS = [
   { query: "(min-width: 64rem)", columns: 4 },
   { query: "(min-width: 40rem)", columns: 3 },
-] as const;
+];
+/** A wide wall adds a fifth column from `2xl`. */
+const WIDE_STEPS = [{ query: "(min-width: 96rem)", columns: 5 }, ...STEPS];
 const MIN_COLUMNS = 2;
 
-function useColumns() {
+function useColumns(steps: typeof STEPS) {
   const [columns, setColumns] = useState(MIN_COLUMNS);
 
   useEffect(() => {
-    const lists = STEPS.map((step) => window.matchMedia(step.query));
+    const lists = steps.map((step) => window.matchMedia(step.query));
     const read = () => {
       const hit = lists.findIndex((list) => list.matches);
-      setColumns(hit === -1 ? MIN_COLUMNS : STEPS[hit].columns);
+      setColumns(hit === -1 ? MIN_COLUMNS : steps[hit].columns);
     };
 
     read();
     lists.forEach((list) => list.addEventListener("change", read));
     return () =>
       lists.forEach((list) => list.removeEventListener("change", read));
-  }, []);
+  }, [steps]);
 
   return columns;
 }
@@ -45,21 +47,35 @@ export function MasonryLayout({
   items,
   turn,
   pending,
+  wide,
   className,
 }: {
   items: MediaView[];
   turn: (item: MediaView, index: number) => TileTurn;
   pending: number;
+  wide: boolean;
   className?: string;
 }) {
-  const columns = useColumns();
+  const columns = useColumns(wide ? WIDE_STEPS : STEPS);
   const lanes: TileTurn[][] = Array.from({ length: columns }, () => []);
   items.forEach((item, index) => lanes[index % columns].push(turn(item, index)));
 
   return (
-    <div className={cx("flex items-start gap-2 sm:gap-2.5", className)}>
+    <div
+      className={cx(
+        "flex items-start gap-2 sm:gap-2.5",
+        wide && "lg:gap-3",
+        className,
+      )}
+    >
       {lanes.map((lane, index) => (
-        <ul key={index} className="flex min-w-0 flex-1 flex-col gap-2 sm:gap-2.5">
+        <ul
+          key={index}
+          className={cx(
+            "flex min-w-0 flex-1 flex-col gap-2 sm:gap-2.5",
+            wide && "lg:gap-3",
+          )}
+        >
           {lane.map((tile) => (
             <li key={tile.item.id}>
               <Tile
@@ -69,8 +85,12 @@ export function MasonryLayout({
                   aspectRatio: aspectRatio(tile.item.width, tile.item.height),
                   width: "100%",
                 }}
-                // Two columns on a phone, three from sm, four from lg.
-                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                // Two columns on a phone, three from sm, four from lg, five from 2xl if wide.
+                sizes={
+                  wide
+                    ? "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1536px) 25vw, 20vw"
+                    : "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                }
               />
             </li>
           ))}
