@@ -11,15 +11,23 @@ export function StackLayout({
   items,
   turn,
   pending,
+  wide,
   className,
 }: {
   items: MediaView[];
   turn: (item: MediaView, index: number) => TileTurn;
   pending: number;
+  wide: boolean;
   className?: string;
 }) {
   return (
-    <ul className={cx("mx-auto max-w-2xl space-y-4", className)}>
+    <ul
+      className={cx(
+        "mx-auto max-w-2xl space-y-4",
+        wide && "lg:max-w-4xl lg:space-y-6",
+        className,
+      )}
+    >
       {items.map((item, index) => (
         <li key={item.id}>
           <Tile
@@ -27,8 +35,12 @@ export function StackLayout({
             shape="recess"
             natural
             src={item.fullUrl ?? item.previewUrl}
-            // mx-auto max-w-2xl, so 672px once there is room for it.
-            sizes="(max-width: 704px) 100vw, 672px"
+            // max-w-2xl (672px), or max-w-4xl (896px) on a wide wall from lg.
+            sizes={
+              wide
+                ? "(max-width: 704px) 100vw, (max-width: 1024px) 672px, 896px"
+                : "(max-width: 704px) 100vw, 672px"
+            }
           />
         </li>
       ))}

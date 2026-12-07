@@ -23,6 +23,7 @@ export function PhotoGallery({
   isSelected,
   isFavorite,
   pending = 0,
+  wide = false,
   className,
 }: {
   items: MediaView[];
@@ -31,6 +32,8 @@ export function PhotoGallery({
   isSelected?: (item: MediaView) => boolean;
   isFavorite?: (item: MediaView) => boolean;
   pending?: number;
+  /** The wall spreads across the screen on a laptop or desktop. */
+  wide?: boolean;
   className?: string;
 }) {
   const { held, settle } = useLoadQueue(items);
@@ -52,6 +55,7 @@ export function PhotoGallery({
       items={items}
       turn={turn}
       pending={pending}
+      wide={wide}
       className={className}
     />
   );

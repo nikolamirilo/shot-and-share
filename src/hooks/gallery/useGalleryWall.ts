@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { GALLERY_REFRESH_MS } from "@/constants/gallery";
+import { GALLERY_PAGE_SIZE, GALLERY_REFRESH_MS } from "@/constants/gallery";
+import { screenScale } from "@/hooks/gallery/useScreenScale";
 import type { GalleryCounts, View } from "@/types/gallery";
 
 import { withFreshHead, withOlder } from "@/utils/gallery";
@@ -53,6 +54,7 @@ export function useGalleryWall({
         url.searchParams.set("token", token);
         url.searchParams.set("kind", view);
         url.searchParams.set("sort", sort);
+        url.searchParams.set("limit", String(GALLERY_PAGE_SIZE * screenScale()));
         if (before) url.searchParams.set("before", before);
 
         // Must never be answered from a cache: it is asked again because the answer

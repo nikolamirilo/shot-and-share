@@ -6,8 +6,7 @@ import {
 } from "@/lib/db/media-repo";
 import { enforceRateLimit } from "@/lib/guards/rate-limit";
 import { requireVisibleGallery } from "@/lib/guards/guest";
-import { GALLERY_PAGE_SIZE } from "@/constants/gallery";
-import { coerceSort } from "@/utils/media-view";
+import { coercePageSize, coerceSort } from "@/utils/media-view";
 import { toMediaViews } from "@/lib/media/view";
 import { LIMITS } from "@/constants/limits";
 import { clientIp } from "@/lib/ratelimit";
@@ -30,6 +29,7 @@ export async function GET(request: Request) {
     const kind =
       kindParam === "photo" || kindParam === "video" ? kindParam : null;
     const sort = coerceSort(url.searchParams.get("sort"));
+    const pageSize = coercePageSize(url.searchParams.get("limit"));
     const idsParam = url.searchParams.get("ids");
 
     enforceRateLimit(
@@ -61,7 +61,7 @@ export async function GET(request: Request) {
       listGuestPage(admin, {
         eventId: ctx.event.id,
         before,
-        pageSize: GALLERY_PAGE_SIZE,
+        pageSize,
         kind,
         sort,
       }),

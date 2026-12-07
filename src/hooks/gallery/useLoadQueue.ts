@@ -4,12 +4,13 @@ import { LOAD_WAVE, WAVE_TIMEOUT_MS } from "@/constants/gallery";
 
 import { useCallback, useEffect, useState } from "react";
 
+import { useScreenScale } from "@/hooks/gallery/useScreenScale";
 import { type MediaView } from "@/types/media";
 
-
-
 export function useLoadQueue(items: MediaView[]) {
-  const [released, setReleased] = useState(LOAD_WAVE);
+  const wave = LOAD_WAVE * useScreenScale();
+  const [waves, setWaves] = useState(1);
+  const released = waves * wave;
   const [settled, setSettled] = useState<ReadonlySet<string>>(
     () => new Set<string>(),
   );
@@ -21,12 +22,12 @@ export function useLoadQueue(items: MediaView[]) {
   useEffect(() => {
     if (released >= items.length) return;
     if (waiting === 0) {
-      setReleased((count) => count + LOAD_WAVE);
+      setWaves((count) => count + 1);
       return;
     }
 
     const timer = setTimeout(
-      () => setReleased((count) => count + LOAD_WAVE),
+      () => setWaves((count) => count + 1),
       WAVE_TIMEOUT_MS,
     );
     return () => clearTimeout(timer);

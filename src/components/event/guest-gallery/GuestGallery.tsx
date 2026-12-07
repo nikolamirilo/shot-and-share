@@ -13,7 +13,7 @@ import { useFavoriteItems } from "@/hooks/gallery/useFavoriteItems";
 import { useGallerySelection } from "@/hooks/gallery/useGallerySelection";
 import { useGalleryWall } from "@/hooks/gallery/useGalleryWall";
 import { useZipDownload } from "@/hooks/gallery/useZipDownload";
-import { Button } from "@/components/ui";
+import { Button, cx } from "@/components/ui";
 import { useFavorites } from "@/hooks/useFavorites";
 import { type GalleryLayout } from "@/constants/gallery";
 import { type MediaView } from "@/types/media";
@@ -22,10 +22,12 @@ export function GuestGallery({
   token,
   refreshKey,
   layout,
+  className,
 }: {
   token: string;
   refreshKey: number;
   layout: GalleryLayout;
+  className?: string;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const selection = useGallerySelection();
@@ -63,7 +65,7 @@ export function GuestGallery({
   );
 
   return (
-    <section className="mt-10 sm:mt-12">
+    <section className={cx("mt-10 sm:mt-12", className)}>
       <GalleryHeader
         view={wall.view}
         sort={wall.sort}
@@ -148,7 +150,7 @@ export function GuestGallery({
           onClick={wall.loadMore}
           variant="secondary"
           disabled={wall.loading}
-          className="mt-6 w-full"
+          className="mt-6 w-full lg:mx-auto lg:flex lg:max-w-sm"
         >
           <MdOutlineExpandMore aria-hidden className="shrink-0 text-[1.25em]" />
           {wall.loading ? "Loading…" : "Show more"}

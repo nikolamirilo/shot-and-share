@@ -10,17 +10,20 @@ export function HolesLayout({
   items,
   turn,
   pending,
+  wide,
   className,
 }: {
   items: MediaView[];
   turn: (item: MediaView, index: number) => TileTurn;
   pending: number;
+  wide: boolean;
   className?: string;
 }) {
   return (
     <ul
       className={cx(
         "hole-wall flex flex-wrap items-center gap-2.5 sm:gap-3",
+        wide && "lg:gap-4 lg:[--hole-scale:1.25] 2xl:[--hole-scale:1.5]",
         className,
       )}
     >
