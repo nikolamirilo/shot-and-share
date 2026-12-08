@@ -99,8 +99,8 @@ export function GuestGallery({
           count={favorites.ids.length}
           pending={download.pending}
           error={download.error}
-          onDownload={() =>
-            download.save(favorites.ids, `favourites-${favorites.ids.length}`)
+          onDownload={(part) =>
+            download.save(favorites.ids, `favourites-${favorites.ids.length}`, part)
           }
         />
       )}
@@ -133,8 +133,8 @@ export function GuestGallery({
             clearSelected();
             clearError();
           }}
-          onDownload={() =>
-            download.save([...selection.ids], `photos-${selection.count}`)
+          onDownload={(part) =>
+            download.save([...selection.ids], `photos-${selection.count}`, part)
           }
         />
       )}
