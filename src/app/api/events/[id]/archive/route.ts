@@ -40,15 +40,15 @@ export async function GET(
       builds: event.archive_builds,
       builtAt: event.archive_built_at,
       sizeBytes: event.archive_size_bytes,
-      url: await storage.presignDownload({
-        key: event.archive_key,
-        expiresInSeconds: 900,
-        downloadName: `${slug(event.name)}.zip`,
-      }),
+      url: await downloadUrl(event, event.archive_key),
     });
   });
 }
 
+/**
+ * The one "Download everything" action: hands back the stored ZIP, rebuilding it first
+ * only when photos arrived since or the bucket has expired it.
+ */
 export async function POST(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -65,23 +65,30 @@ export async function POST(
 
     const newest = media[media.length - 1].created_at;
 
-    if (archiveIsFresh(event, newest) && event.archive_key) {
-      return ok({
-        rebuilt: false,
-        builds: event.archive_builds,
-        sizeBytes: event.archive_size_bytes,
-        url: await storage.presignDownload({
-          key: event.archive_key,
-          expiresInSeconds: 900,
-          downloadName: `${slug(event.name)}.zip`,
-        }),
-      });
+    // The lifecycle rule deletes archives after 30 days but leaves the key on the event.
+    const stored =
+      event.archive_key && (await storage.head(event.archive_key))
+        ? event.archive_key
+        : null;
+
+    const current = {
+      rebuilt: false,
+      builds: event.archive_builds,
+      builtAt: event.archive_built_at,
+      sizeBytes: event.archive_size_bytes,
+    };
+
+    if (stored && archiveIsFresh(event, newest)) {
+      return ok({ ...current, url: await downloadUrl(event, stored) });
     }
 
     if (event.archive_builds >= MAX_ARCHIVE_BUILDS) {
+      if (stored) {
+        return ok({ ...current, stale: true, url: await downloadUrl(event, stored) });
+      }
       return fail(
         "rate_limited",
-        `This event has been packaged ${MAX_ARCHIVE_BUILDS} times, which is the limit. The last ZIP is still available to download.`,
+        `This event has been packaged ${MAX_ARCHIVE_BUILDS} times, which is the limit, and the last ZIP has expired.`,
         { builds: event.archive_builds },
       );
     }
@@ -96,11 +103,12 @@ export async function POST(
     await buildArchive(key, event, media);
 
     const head = await storage.head(key);
+    const builtAt = new Date().toISOString();
     await admin
       .from("events")
       .update({
         archive_key: key,
-        archive_built_at: new Date().toISOString(),
+        archive_built_at: builtAt,
         archive_size_bytes: head?.size ?? null,
         archive_builds: event.archive_builds + 1,
       })
@@ -109,13 +117,18 @@ export async function POST(
     return ok({
       rebuilt: true,
       builds: event.archive_builds + 1,
+      builtAt,
       sizeBytes: head?.size ?? null,
-      url: await storage.presignDownload({
-        key,
-        expiresInSeconds: 900,
-        downloadName: `${slug(event.name)}.zip`,
-      }),
+      url: await downloadUrl(event, key),
     });
+  });
+}
+
+function downloadUrl(event: EventRow, key: string): Promise<string> {
+  return storage.presignDownload({
+    key,
+    expiresInSeconds: 900,
+    downloadName: `${slug(event.name)}.zip`,
   });
 }
 
