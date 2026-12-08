@@ -1,11 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  MdOutlineArchive,
-  MdOutlineFileDownload,
-  MdOutlineRefresh,
-} from "react-icons/md";
+import { MdOutlineFileDownload } from "react-icons/md";
 
 import { Alert, Button, Panel } from "@/components/ui";
 import { formatBytes, formatDateTime } from "@/utils/format";
@@ -18,6 +14,7 @@ interface ArchiveState {
   builtAt?: string | null;
   sizeBytes?: number | null;
   url?: string;
+  stale?: boolean;
 }
 
 export function ArchivePanel({
@@ -28,7 +25,7 @@ export function ArchivePanel({
   photoCount: number;
 }) {
   const [state, setState] = useState<ArchiveState | null>(null);
-  const [building, setBuilding] = useState(false);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,8 +41,9 @@ export function ArchivePanel({
     };
   }, [eventId]);
 
-  async function build() {
-    setBuilding(true);
+  // The server reuses the stored ZIP, or rebuilds it first when photos arrived since.
+  async function download() {
+    setPending(true);
     setError(null);
     try {
       const res = await fetch(`/api/events/${eventId}/archive`, {
@@ -59,9 +57,9 @@ export function ArchivePanel({
         if (data.url) window.location.href = data.url;
       }
     } catch {
-      setError("The ZIP could not be built. Try again in a minute.");
+      setError("The ZIP could not be prepared. Try again in a minute.");
     } finally {
-      setBuilding(false);
+      setPending(false);
     }
   }
 
@@ -78,8 +76,9 @@ export function ArchivePanel({
         <>
           <p className="mt-3 max-w-prose text-[0.9375rem] leading-relaxed text-ash">
             One ZIP with all {formatCount(photoCount)} files, named by
-            the time they were taken. Built once and kept, so downloading it
-            again is instant.
+            the time they were taken. It is kept, so downloading it again is
+            instant. Photos that arrive later are added the next time you
+            download.
           </p>
 
           {state?.ready && state.builtAt && (
@@ -89,41 +88,36 @@ export function ArchivePanel({
             </p>
           )}
 
-          <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
-            {state?.ready && state.url && (
-              <Button
-                onClick={() => {
-                  window.location.href = state.url!;
-                }}
-                className="w-full sm:w-auto"
-              >
-                <MdOutlineFileDownload aria-hidden className="shrink-0 text-[1.25em]" />
-                Download the ZIP
-              </Button>
-            )}
+          <div className="mt-5">
             <Button
-              onClick={build}
-              variant={state?.ready ? "secondary" : "primary"}
-              disabled={building || buildsLeft <= 0}
+              onClick={download}
+              disabled={pending}
               className="w-full sm:w-auto"
             >
-              {state?.ready ? (
-                <MdOutlineRefresh aria-hidden className="shrink-0 text-[1.25em]" />
-              ) : (
-                <MdOutlineArchive aria-hidden className="shrink-0 text-[1.25em]" />
-              )}
-              {building
-                ? "Packaging…"
-                : state?.ready
-                  ? "Rebuild with the newest photos"
-                  : "Build the ZIP"}
+              <MdOutlineFileDownload aria-hidden className="shrink-0 text-[1.25em]" />
+              {pending ? "Preparing…" : "Download everything"}
             </Button>
           </div>
 
+          {pending && (
+            <p className="mt-3 max-w-prose text-[0.8125rem] text-ash">
+              Adding new photos to the ZIP can take a few minutes. Keep this
+              page open.
+            </p>
+          )}
+
+          {state?.stale && state.builtAt && (
+            <Alert tone="notice" className="mt-4">
+              This is the ZIP from {formatDateTime(state.builtAt)}. Photos added
+              since are not in it, because all {MAX_ARCHIVE_BUILDS} rebuilds
+              have been used.
+            </Alert>
+          )}
+
           <p className="mt-3 max-w-prose text-[0.8125rem] text-mist">
             {buildsLeft > 0
-              ? `${buildsLeft} of ${MAX_ARCHIVE_BUILDS} rebuilds left. Downloading the existing ZIP does not use one.`
-              : "You have used all the rebuilds for this event. The last ZIP is still downloadable."}
+              ? `${buildsLeft} of ${MAX_ARCHIVE_BUILDS} rebuilds left. A rebuild only happens when new photos have arrived.`
+              : "You have used all the rebuilds for this event. Downloads give you the last ZIP."}
           </p>
         </>
       )}
