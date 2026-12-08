@@ -12,8 +12,8 @@ import { zipEntryName } from "@/utils/media-name";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** A 100-photo ZIP on slow venue wifi can take minutes. 800 s is the Vercel Pro limit. */
-export const maxDuration = 800;
+/** The most this Vercel plan allows. */
+export const maxDuration = 300;
 
 const PATH = "/api/photos/download";
 
