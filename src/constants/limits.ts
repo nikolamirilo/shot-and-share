@@ -16,4 +16,5 @@ export const LIMITS = {
   signIn: { limit: 10, window: 300 },
   signUp: { limit: 5, window: 3600 },
   passwordReset: { limit: 5, window: 3600 },
+  adminSignIn: { limit: 5, window: 900 },
 } as const;
