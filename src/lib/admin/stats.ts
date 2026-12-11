@@ -47,7 +47,6 @@ export interface MonthRow {
   key: string;
   label: string;
   users: number;
-  events: number;
   upgrades: number;
   /** Null when Creem could not be read. */
   revenue: Money | null;
@@ -56,7 +55,6 @@ export interface MonthRow {
 export interface WeekRow {
   /** The Monday the week starts on (UTC), as yyyy-mm-dd. */
   key: string;
-  users: number;
   events: number;
   uploads: number;
 }
@@ -75,7 +73,7 @@ export interface StorageUse {
 }
 
 export interface AdminStats {
-  users: { total: number; last30: number; last7: number };
+  users: { total: number; last30: number };
   events: {
     total: number;
     active: number;
@@ -290,7 +288,6 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
     weeklyUploads,
   ] = await Promise.all([
     count(admin.from("profiles").select("id", { count: "exact", head: true })),
-    // Six months back, which also covers the weeks shown.
     readAll((from, to) =>
       admin
         .from("profiles")
@@ -330,20 +327,16 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
     ),
   ]);
 
-  const months = new Map<
-    string,
-    { users: number; events: number; upgrades: number }
-  >();
+  const months = new Map<string, { users: number; upgrades: number }>();
   for (let i = 0; i < MONTHS_SHOWN; i++) {
     const d = new Date(
       Date.UTC(firstMonth.getUTCFullYear(), firstMonth.getUTCMonth() + i, 1),
     );
-    months.set(d.toISOString().slice(0, 7), { users: 0, events: 0, upgrades: 0 });
+    months.set(d.toISOString().slice(0, 7), { users: 0, upgrades: 0 });
   }
 
   const weeks: WeekRow[] = weekStart.map((start, i) => ({
     key: start.toISOString().slice(0, 10),
-    users: 0,
     events: 0,
     uploads: weeklyUploads[i],
   }));
@@ -353,18 +346,13 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
     ];
 
   const last30 = now.getTime() - 30 * DAY_MS;
-  const last7 = now.getTime() - 7 * DAY_MS;
   const isAfter = (iso: string, t: number) => new Date(iso).getTime() >= t;
 
   let users30 = 0;
-  let users7 = 0;
   for (const user of recentUsers) {
     if (isAfter(user.created_at, last30)) users30 += 1;
-    if (isAfter(user.created_at, last7)) users7 += 1;
     const month = months.get(monthOf(user.created_at));
     if (month) month.users += 1;
-    const week = weekOf(user.created_at);
-    if (week) week.users += 1;
   }
 
   const plans: Record<PlanBucket, number> = { free: 0, plus: 0, pro: 0, other: 0 };
@@ -380,8 +368,6 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
     if (isAfter(event.created_at, last30)) events30 += 1;
     storageBytes += Number(event.storage_used_bytes);
     linkOpens += Number(event.link_opens);
-    const month = months.get(monthOf(event.created_at));
-    if (month) month.events += 1;
     const week = weekOf(event.created_at);
     if (week) week.events += 1;
   }
@@ -398,7 +384,7 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
   }
 
   return {
-    users: { total: userTotal, last30: users30, last7: users7 },
+    users: { total: userTotal, last30: users30 },
     events: {
       total: events.length,
       active,
@@ -422,7 +408,6 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
         key,
         label: MONTH_LABEL.format(new Date(`${key}-01T00:00:00Z`)),
         users: month.users,
-        events: month.events,
         upgrades: month.upgrades,
         revenue:
           sales.revenue.state === "ok"

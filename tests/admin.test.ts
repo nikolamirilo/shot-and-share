@@ -8,8 +8,10 @@ import {
   verifyAdminSession,
 } from "@/lib/admin/session";
 import {
+  countSeries,
   monthColumns,
   revenueColumns,
+  revenueSeries,
   sumOf,
   weekColumns,
 } from "@/components/admin/chart-columns";
@@ -199,19 +201,18 @@ describe("chart columns", () => {
     "2026-11-23",
     "2026-11-30",
     "2026-12-07",
-  ].map((key, i) => ({ key, users: i, events: 0, uploads: i * 1000 }));
+  ].map((key, i) => ({ key, events: i, uploads: i * 1000 }));
 
   const month = (key: string, cents: number | null): MonthRow => ({
     key,
     label: key,
     users: 2,
-    events: 0,
     upgrades: 1,
     revenue: cents === null ? null : { currency: "EUR", cents },
   });
 
   it("names the month once and marks the week in progress", () => {
-    const columns = weekColumns(weeks, (week) => week.users);
+    const columns = weekColumns(weeks, (week) => week.events);
 
     expect(columns.map((c) => c.tick)).toEqual([
       "2 Nov",
@@ -265,6 +266,25 @@ describe("chart columns", () => {
 
   it("draws no revenue bars when Creem could not be read", () => {
     expect(revenueColumns([month("2026-12", null)])).toBeNull();
+  });
+
+  const name = { key: "k", label: "Label", title: "Title" };
+
+  it("sums a count for its tab, short on the tab and whole in the readout", () => {
+    const series = countSeries(name, weekColumns(weeks, (week) => week.uploads * 3));
+    expect(series).toMatchObject({ figure: "45K", total: "45,000" });
+  });
+
+  it("sums revenue for its tab", () => {
+    const series = revenueSeries(name, [month("2026-12", 123_450), month("2026-11", 168)]);
+    expect(series).toMatchObject({ figure: "€1.2K", total: "€1,236.18" });
+    expect(series.note).toBeUndefined();
+    expect(series.columns).toHaveLength(2);
+  });
+
+  it("shows why there are no revenue bars", () => {
+    const series = revenueSeries(name, [month("2026-12", null)], "Creem did not answer");
+    expect(series).toMatchObject({ figure: "–", columns: [], note: "Creem did not answer" });
   });
 });
 

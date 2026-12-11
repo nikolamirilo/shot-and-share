@@ -42,10 +42,10 @@ export default async function AdminEventsPage({
   const end = start + result.rows.length - 1;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-5 sm:py-10">
+    <div className="mx-auto max-w-6xl space-y-5 px-4 py-7 sm:space-y-6 sm:px-5 sm:py-9">
       <header>
-        <h1 className="text-[2.25rem] sm:text-h1">Events</h1>
-        <p className="mt-2 text-small text-ash">
+        <h1 className="text-h2 sm:text-[2.25rem]">Events</h1>
+        <p className="mt-1.5 text-small text-ash">
           {result.total === 0
             ? "No events match."
             : `Showing ${formatCount(start)}–${formatCount(end)} of ${formatCount(result.total)}, newest first. Open one to see the page its guests see.`}
