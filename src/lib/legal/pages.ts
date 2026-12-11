@@ -7,7 +7,13 @@ import {
 import { SITE } from "@/lib/seo";
 import { HARD_DELETE_GRACE_DAYS, KEEPING, KEEPING_NAME, TIERS, VAT_NOTE } from "@/lib/tiers";
 
-export const UPDATED = "13 October 2026";
+/** ISO date of the last edit to any legal page; also the sitemap's lastmod for them. */
+export const UPDATED_ON = "2026-10-13";
+
+export const UPDATED = new Date(`${UPDATED_ON}T00:00:00Z`).toLocaleDateString(
+  "en-GB",
+  { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" },
+);
 
 export interface Section {
   heading: string;

@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { KEEPING, KEEPING_NAME, TIERS, TIER_ORDER } from "@/lib/tiers";
 import { env } from "@/lib/env";
 import { FAQS } from "@/lib/faqs";
@@ -34,6 +36,70 @@ export function siteUrl(): string {
 
 export function absoluteUrl(path = "/"): string {
   return `${siteUrl()}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+export const TITLE_TEMPLATE = `%s · ${SITE.name}`;
+
+export const OPEN_GRAPH_BASE = {
+  type: "website",
+  siteName: SITE.name,
+  locale: "en_GB",
+} as const;
+
+export const OG_SIZE = { width: 1200, height: 630 };
+
+/**
+ * Canonical, Open Graph and Twitter tags for one public page. Every public page needs
+ * its own: a page's openGraph replaces the layout's whole object rather than merging.
+ * That also drops the inherited root card, so it is named here. A route with its own
+ * opengraph-image file passes hasOwnImage: Next uses that file only when no images
+ * are set.
+ */
+export function pageMetadata({
+  path,
+  title,
+  description,
+  absoluteTitle = false,
+  hasOwnImage = false,
+}: {
+  path: string;
+  title: string;
+  description: string;
+  absoluteTitle?: boolean;
+  hasOwnImage?: boolean;
+}): Metadata {
+  const fullTitle = absoluteTitle ? title : TITLE_TEMPLATE.replace("%s", title);
+  const images = hasOwnImage
+    ? {}
+    : {
+        images: [
+          {
+            url: "/opengraph-image",
+            ...OG_SIZE,
+            type: "image/png",
+            alt: `${SITE.name} - ${heroHeadline()}`,
+          },
+        ],
+      };
+
+  return {
+    title: absoluteTitle ? { absolute: title } : title,
+    description,
+    alternates: { canonical: path },
+    openGraph: {
+      ...OPEN_GRAPH_BASE,
+      url: path,
+      title: fullTitle,
+      description,
+      ...images,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: fullTitle,
+      description,
+      ...images,
+    },
+  };
 }
 
 export const PUBLIC_ROUTES = [

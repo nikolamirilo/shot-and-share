@@ -1,8 +1,8 @@
 import { MARK } from "@/components/layout/Logo";
 import type { Palette } from "@/lib/appearance/themes";
-import { SITE } from "@/lib/seo";
+import { OG_SIZE, SITE } from "@/lib/seo";
 
-export const OG_SIZE = { width: 1200, height: 630 };
+export { OG_SIZE };
 
 const CLARET = "#7A1230";
 const CHALK = "#FDF6F7";

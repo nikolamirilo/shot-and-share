@@ -3,7 +3,9 @@ import type { Metadata, Viewport } from "next";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { env } from "@/lib/env";
 import {
+  OPEN_GRAPH_BASE,
   SITE,
+  TITLE_TEMPLATE,
   graph,
   organisationSchema,
   siteUrl,
@@ -16,7 +18,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
   title: {
     default: `${SITE.name} - every photo your guests take`,
-    template: `%s · ${SITE.name}`,
+    template: TITLE_TEMPLATE,
   },
   description: SITE.description,
   applicationName: SITE.name,
@@ -24,7 +26,7 @@ export const metadata: Metadata = {
   creator: SITE.name,
   publisher: SITE.name,
   category: "technology",
-  alternates: { canonical: "/" },
+  /* No default canonical or og:url: inherited, they would point every page at the homepage. */
   /* Safari turns anything shaped like a phone number into a call link. */
   formatDetection: { telephone: false, address: false, email: false },
   robots: {
@@ -44,10 +46,7 @@ export const metadata: Metadata = {
   },
   manifest: "/manifest.webmanifest",
   openGraph: {
-    type: "website",
-    siteName: SITE.name,
-    locale: "en_GB",
-    url: "/",
+    ...OPEN_GRAPH_BASE,
     title: `${SITE.name} - every photo your guests take`,
     description: SITE.description,
   },
