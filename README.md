@@ -118,6 +118,12 @@ stays locked. A session lasts 12 hours, and changing the password ends every
 open session. Revenue is Creem's own figure, read with `CREEM_API_KEY`, so
 discount codes are already taken off; without the key the tile shows a dash.
 
+The overview charts sign-ups, new events and guest uploads per week, and
+sign-ups, plan upgrades and revenue per month. The weekly charts stop at six
+weeks because a Free event and its uploads are deleted about six weeks after it
+is created, so older weeks would count low. Storage use is the average share of
+its own quota that each event has filled.
+
 ```bash
 npm run dev        # development server
 npm run build      # production build

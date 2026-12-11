@@ -14,8 +14,16 @@ type Admin = ReturnType<typeof createAdminClient>;
 // PostgREST returns at most 1,000 rows per request.
 const PAGE = 1000;
 const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
 
 export const MONTHS_SHOWN = 6;
+/**
+ * A Free event and its uploads are deleted about six weeks after it is created, so
+ * weeks further back would count low.
+ */
+export const WEEKS_SHOWN = 6;
+/** The share of its storage at which an event counts as nearly full. */
+export const NEAR_FULL = 0.8;
 export const EVENTS_PER_PAGE = 25;
 
 /** Creem converts its totals into this currency. */
@@ -45,6 +53,27 @@ export interface MonthRow {
   revenue: Money | null;
 }
 
+export interface WeekRow {
+  /** The Monday the week starts on (UTC), as yyyy-mm-dd. */
+  key: string;
+  users: number;
+  events: number;
+  uploads: number;
+}
+
+export interface PlanStorage {
+  events: number;
+  usedBytes: number;
+  /** Mean share of its own storage an event has filled, 0 to 1. Null without events. */
+  share: number | null;
+}
+
+export interface StorageUse {
+  share: number | null;
+  byPlan: Record<PlanBucket, PlanStorage>;
+  nearFull: number;
+}
+
 export interface AdminStats {
   users: { total: number; last30: number; last7: number };
   events: {
@@ -60,8 +89,14 @@ export interface AdminStats {
     storageBytes: number;
     linkOpens: number;
   };
+  /** Averages over the events on record. Null when there are none. */
+  perEvent: { photos: number; videos: number; linkOpens: number } | null;
+  storage: StorageUse;
   sales: { revenue: Revenue; refunds: number };
+  /** Newest first. */
   months: MonthRow[];
+  /** Oldest first, ending with the week in progress. */
+  weeks: WeekRow[];
 }
 
 export interface AdminEventRow {
@@ -130,6 +165,70 @@ function monthOf(at: string | number): string {
   return new Date(at).toISOString().slice(0, 7);
 }
 
+/** Mondays at 00:00 UTC, oldest first, ending with the week `now` is in. */
+export function weekStarts(now: Date, weeks = WEEKS_SHOWN): Date[] {
+  const today = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  const monday = today - ((now.getUTCDay() + 6) % 7) * DAY_MS;
+  return Array.from(
+    { length: weeks },
+    (_, i) => new Date(monday - (weeks - 1 - i) * WEEK_MS),
+  );
+}
+
+/**
+ * Each event is measured against its own quota, not the plan's current one: older
+ * rows were granted a different amount.
+ */
+export function storageUse(
+  events: {
+    tier: string;
+    storage_used_bytes: number | string;
+    storage_quota_bytes: number | string;
+  }[],
+): StorageUse {
+  const empty = () => ({ events: 0, usedBytes: 0, shares: 0 });
+  const plans = { free: empty(), plus: empty(), pro: empty(), other: empty() };
+  const all = empty();
+  let nearFull = 0;
+
+  for (const event of events) {
+    const used = Number(event.storage_used_bytes);
+    const quota = Number(event.storage_quota_bytes);
+    if (!(quota > 0)) continue;
+
+    const share = used / quota;
+    for (const sum of [all, plans[planOf(event.tier)]]) {
+      sum.events += 1;
+      sum.usedBytes += used;
+      sum.shares += share;
+    }
+    if (share >= NEAR_FULL) nearFull += 1;
+  }
+
+  const mean = (sum: { events: number; shares: number }) =>
+    sum.events > 0 ? sum.shares / sum.events : null;
+  const plan = (key: PlanBucket): PlanStorage => ({
+    events: plans[key].events,
+    usedBytes: plans[key].usedBytes,
+    share: mean(plans[key]),
+  });
+
+  return {
+    share: mean(all),
+    byPlan: {
+      free: plan("free"),
+      plus: plan("plus"),
+      pro: plan("pro"),
+      other: plan("other"),
+    },
+    nearFull,
+  };
+}
+
 /**
  * Read from Creem, not from `purchases`: those rows can be granted by hand at list
  * price, while Creem knows what each customer paid after their discount code.
@@ -178,41 +277,58 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (MONTHS_SHOWN - 1), 1),
   );
   const since = firstMonth.toISOString();
+  const weekStart = weekStarts(now);
 
-  const [userTotal, recentUsers, events, photos, videos, purchases, sales] =
-    await Promise.all([
-      count(admin.from("profiles").select("id", { count: "exact", head: true })),
-      readAll((from, to) =>
-        admin
-          .from("profiles")
-          .select("created_at")
-          .gte("created_at", since)
-          .order("created_at")
-          .order("id")
-          .range(from, to),
+  const [
+    userTotal,
+    recentUsers,
+    events,
+    photos,
+    videos,
+    purchases,
+    sales,
+    weeklyUploads,
+  ] = await Promise.all([
+    count(admin.from("profiles").select("id", { count: "exact", head: true })),
+    // Six months back, which also covers the weeks shown.
+    readAll((from, to) =>
+      admin
+        .from("profiles")
+        .select("created_at")
+        .gte("created_at", since)
+        .order("created_at")
+        .order("id")
+        .range(from, to),
+    ),
+    readAll((from, to) =>
+      admin
+        .from("events")
+        .select(
+          "tier, status, storage_used_bytes, storage_quota_bytes, link_opens, created_at",
+        )
+        .order("created_at")
+        .order("id")
+        .range(from, to),
+    ),
+    countMedia(admin, "photo"),
+    countMedia(admin, "video"),
+    readAll((from, to) =>
+      admin
+        .from("purchases")
+        .select("product, status, created_at")
+        // Test grants from the development checkout.
+        .neq("provider", "mock")
+        .order("created_at")
+        .order("id")
+        .range(from, to),
+    ),
+    loadRevenue(firstMonth, now),
+    Promise.all(
+      weekStart.map((start) =>
+        countUploads(admin, start, new Date(start.getTime() + WEEK_MS)),
       ),
-      readAll((from, to) =>
-        admin
-          .from("events")
-          .select("tier, status, storage_used_bytes, link_opens, created_at")
-          .order("created_at")
-          .order("id")
-          .range(from, to),
-      ),
-      countMedia(admin, "photo"),
-      countMedia(admin, "video"),
-      readAll((from, to) =>
-        admin
-          .from("purchases")
-          .select("product, status, created_at")
-          // Test grants from the development checkout.
-          .neq("provider", "mock")
-          .order("created_at")
-          .order("id")
-          .range(from, to),
-      ),
-      loadRevenue(firstMonth, now),
-    ]);
+    ),
+  ]);
 
   const months = new Map<
     string,
@@ -225,6 +341,17 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
     months.set(d.toISOString().slice(0, 7), { users: 0, events: 0, upgrades: 0 });
   }
 
+  const weeks: WeekRow[] = weekStart.map((start, i) => ({
+    key: start.toISOString().slice(0, 10),
+    users: 0,
+    events: 0,
+    uploads: weeklyUploads[i],
+  }));
+  const weekOf = (iso: string): WeekRow | undefined =>
+    weeks[
+      Math.floor((new Date(iso).getTime() - weekStart[0].getTime()) / WEEK_MS)
+    ];
+
   const last30 = now.getTime() - 30 * DAY_MS;
   const last7 = now.getTime() - 7 * DAY_MS;
   const isAfter = (iso: string, t: number) => new Date(iso).getTime() >= t;
@@ -236,6 +363,8 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
     if (isAfter(user.created_at, last7)) users7 += 1;
     const month = months.get(monthOf(user.created_at));
     if (month) month.users += 1;
+    const week = weekOf(user.created_at);
+    if (week) week.users += 1;
   }
 
   const plans: Record<PlanBucket, number> = { free: 0, plus: 0, pro: 0, other: 0 };
@@ -253,6 +382,8 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
     linkOpens += Number(event.link_opens);
     const month = months.get(monthOf(event.created_at));
     if (month) month.events += 1;
+    const week = weekOf(event.created_at);
+    if (week) week.events += 1;
   }
 
   let refunds = 0;
@@ -276,6 +407,15 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
       plans,
     },
     media: { photos, videos, storageBytes, linkOpens },
+    perEvent:
+      events.length > 0
+        ? {
+            photos: photos / events.length,
+            videos: videos / events.length,
+            linkOpens: linkOpens / events.length,
+          }
+        : null,
+    storage: storageUse(events),
     sales: { revenue: sales.revenue, refunds },
     months: [...months]
       .map(([key, month]) => ({
@@ -290,6 +430,7 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
             : null,
       }))
       .reverse(),
+    weeks,
   };
 }
 
@@ -301,6 +442,18 @@ function countMedia(admin: Admin, kind: "photo" | "video") {
       .eq("status", "ready")
       .eq("source", "guest")
       .eq("kind", kind),
+  );
+}
+
+function countUploads(admin: Admin, from: Date, to: Date) {
+  return count(
+    admin
+      .from("media")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "ready")
+      .eq("source", "guest")
+      .gte("created_at", from.toISOString())
+      .lt("created_at", to.toISOString()),
   );
 }
 
