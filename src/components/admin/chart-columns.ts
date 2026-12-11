@@ -1,4 +1,5 @@
 import type { ChartColumn } from "@/components/admin/ColumnChart";
+import type { TrendSeries } from "@/components/admin/Trends";
 import type { MonthRow, WeekRow } from "@/lib/admin/stats";
 import {
   formatCompactCount,
@@ -96,4 +97,37 @@ export function revenueColumns(months: MonthRow[]): ChartColumn[] | null {
 
 export function sumOf(columns: ChartColumn[]): number {
   return columns.reduce((sum, column) => sum + column.value, 0);
+}
+
+type SeriesName = Pick<TrendSeries, "key" | "label" | "title">;
+
+export function countSeries(name: SeriesName, columns: ChartColumn[]): TrendSeries {
+  const total = sumOf(columns);
+  return {
+    ...name,
+    figure: formatCompactCount(total),
+    total: formatCount(total),
+    columns,
+  };
+}
+
+/** `problem` says why Creem could not be read, and stands in for the bars. */
+export function revenueSeries(
+  name: SeriesName,
+  months: MonthRow[],
+  problem = "Revenue could not be read",
+): TrendSeries {
+  const columns = revenueColumns(months);
+  const currency = months[0]?.revenue?.currency;
+  if (!columns || !currency) {
+    return { ...name, figure: "–", total: "–", columns: [], note: problem };
+  }
+
+  const cents = sumOf(columns);
+  return {
+    ...name,
+    figure: formatMoneyShort(cents, currency),
+    total: formatMoney(cents, currency),
+    columns,
+  };
 }

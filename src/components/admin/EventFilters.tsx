@@ -2,9 +2,7 @@ import Link from "next/link";
 import { MdSearch } from "react-icons/md";
 
 import { PLAN_FILTERS, eventsHref } from "@/components/admin/plans";
-import { SEGMENTED, segmentLinkClass } from "@/components/admin/segmented";
 import { Button, inputClass } from "@/components/ui";
-import { tablistClass } from "@/components/ui/tabs/styles";
 import type { PlanFilter } from "@/lib/admin/stats";
 import { cx } from "@/utils/cx";
 
@@ -16,11 +14,8 @@ export function EventFilters({
   search: string;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <nav
-        aria-label="Filter by plan"
-        className={tablistClass(SEGMENTED, "sm:max-w-xs")}
-      >
+    <div className="card flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-3.5">
+      <nav aria-label="Filter by plan" className="flex gap-1">
         {PLAN_FILTERS.map((filter) => {
           const selected = filter.key === plan;
           return (
@@ -28,7 +23,12 @@ export function EventFilters({
               key={filter.key}
               href={eventsHref({ plan: filter.key, search, page: 1 })}
               aria-current={selected ? "page" : undefined}
-              className={segmentLinkClass(selected)}
+              className={cx(
+                "inline-flex min-h-11 flex-1 touch-manipulation items-center justify-center rounded-control px-4 text-small font-semibold whitespace-nowrap transition-colors duration-150 sm:flex-none",
+                selected
+                  ? "bg-blush text-ink"
+                  : "text-ash hover:bg-linen hover:text-ink",
+              )}
             >
               {filter.label}
             </Link>
