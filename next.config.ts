@@ -37,9 +37,12 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: optimiserDisabled,
     remotePatterns: mediaPatterns(),
-    // AVIF runs 15-20% smaller than WebP at these sizes, and the optimiser does the
-    // work once per photo rather than once per view.
-    formats: ["image/avif", "image/webp"],
+    // WebP only: AVIF is 15-20% smaller but takes seconds to encode a full photo, and
+    // the first guest to open each photo waits for that encode.
+    formats: ["image/webp"],
+    // Next's ladder plus 1440: a recent iPhone needs just over 1200 and was jumping to
+    // 1920.
+    deviceSizes: [640, 750, 828, 1080, 1200, 1440, 1920, 2048, 3840],
     // Matches the tile widths the gallery actually asks for. Without this the optimiser
     // rounds up to its own ladder and a 96px hole fetches 640px.
     imageSizes: [64, 96, 128, 192, 256, 384],

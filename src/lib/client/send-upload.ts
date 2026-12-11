@@ -30,99 +30,73 @@ export interface SendResult<T> {
   confirmation: T;
 }
 
+export interface SendOptions {
+  /** Holds an upload slot only while bytes move. */
+  transfer?: <R>(task: () => Promise<R>) => Promise<R>;
+}
+
+// Presigned URLs last 15 minutes; ask again if the wait for a slot ate most of that.
+const PRESIGN_FRESH_MS = 10 * 60 * 1000;
+
 export async function sendUpload<T extends { confirmed: boolean }>(
   endpoints: UploadEndpoints,
   file: File,
   prepared: Prepared,
   onProgress?: (fraction: number) => void,
+  options: SendOptions = {},
 ): Promise<SendResult<T>> {
   const identity = endpoints.identity ?? {};
+  const transfer = options.transfer ?? ((task) => task());
 
-  const { upload } = await withRetry(() =>
-    postJson<PresignResponse>(endpoints.presign, {
-      ...identity,
-      file: prepared.descriptor,
-    }),
-  );
+  const presign = async () => ({
+    at: Date.now(),
+    ...(await withRetry(() =>
+      postJson<PresignResponse>(endpoints.presign, {
+        ...identity,
+        file: prepared.descriptor,
+      }),
+    )),
+  });
 
-  const body =
-    upload.source === "compressed" && prepared.compressed
-      ? prepared.compressed
-      : file;
-
-  const thumbBytes = upload.thumb && prepared.thumb ? prepared.thumb.size : 0;
-  const posterBytes = upload.poster && prepared.poster ? prepared.poster.size : 0;
-  const totalBytes = Math.max(1, body.size + thumbBytes + posterBytes);
-
-  let sentBytes = 0;
-  let peak = 0;
-  const report = (loadedNow: number) => {
-    if (!onProgress) return;
-    peak = Math.max(peak, Math.min(1, (sentBytes + loadedNow) / totalBytes));
-    onProgress(peak);
-  };
-
-  const confirm = (fields: Record<string, unknown>) =>
+  const confirmFor = (mediaId: string) => (fields: Record<string, unknown>) =>
     postJson<T>(endpoints.confirm, {
       ...identity,
-      mediaId: upload.mediaId,
+      mediaId,
       width: prepared.sourceWidth,
       height: prepared.sourceHeight,
       ...fields,
     });
 
-  let posterUploaded = false;
-  let thumbUploaded = false;
-
-  try {
-    await withRetry(() =>
-      uploadToPresigned(upload.media, body, (fraction) =>
-        report(fraction * body.size),
-      ),
-    );
-    sentBytes += body.size;
-    report(0);
-
-    if (upload.thumb && prepared.thumb) {
-      try {
-        await uploadToPresigned(upload.thumb, prepared.thumb, (fraction) =>
-          report(fraction * thumbBytes),
-        );
-        thumbUploaded = true;
-      } catch (e) {
-        console.error("[upload] thumbnail failed, keeping the photo", e);
-      }
-      sentBytes += thumbBytes;
-      report(0);
-    }
-
-    if (upload.poster && prepared.poster) {
-      try {
-        await uploadToPresigned(upload.poster, prepared.poster, (fraction) =>
-          report(fraction * posterBytes),
-        );
-        posterUploaded = true;
-      } catch (e) {
-        console.error("[upload] poster failed, keeping the clip", e);
-      }
-      sentBytes += posterBytes;
-      report(0);
-    }
-  } catch (e) {
-    const reason = e instanceof Error ? e.message : String(e);
-    await confirm({
+  const giveBack = (mediaId: string, reason: string) =>
+    confirmFor(mediaId)({
       mediaUploaded: false,
       thumbUploaded: false,
       posterUploaded: false,
       failed: true,
       reason: reason.slice(0, 300),
-    }).catch(() => {
+    }).catch(() => {});
+
+  // Asked for before the slot frees up, so the slot is never idle on a round trip.
+  let signed = await presign();
+  let upload = signed.upload;
+
+  const sent = await transfer(async () => {
+    if (Date.now() - signed.at > PRESIGN_FRESH_MS) {
+      await giveBack(upload.mediaId, "presign went stale while queued");
+      signed = await presign();
+      upload = signed.upload;
+    }
+    return sendBytes(upload, file, prepared, onProgress).catch(async (e) => {
+      await giveBack(
+        upload.mediaId,
+        e instanceof Error ? e.message : String(e),
+      );
+      throw e;
     });
-    throw e;
-  }
+  });
 
   const confirmation = await withRetry(() =>
-    confirm({ mediaUploaded: true, thumbUploaded, posterUploaded, failed: false }),
+    confirmFor(upload.mediaId)({ mediaUploaded: true, ...sent, failed: false }),
   );
 
   if (!confirmation.confirmed) {
@@ -130,4 +104,70 @@ export async function sendUpload<T extends { confirmed: boolean }>(
   }
 
   return { mediaId: upload.mediaId, confirmation };
+}
+
+async function sendBytes(
+  upload: PresignResponse["upload"],
+  file: File,
+  prepared: Prepared,
+  onProgress?: (fraction: number) => void,
+): Promise<{ thumbUploaded: boolean; posterUploaded: boolean }> {
+  const body =
+    upload.source === "compressed" && prepared.compressed
+      ? prepared.compressed
+      : file;
+
+  const thumb = upload.thumb && prepared.thumb ? prepared.thumb : null;
+  const poster = upload.poster && prepared.poster ? prepared.poster : null;
+  const totalBytes = Math.max(
+    1,
+    body.size + (thumb?.size ?? 0) + (poster?.size ?? 0),
+  );
+
+  // Each part reports its own bytes; progress is their sum and never goes back.
+  const loaded = [0, 0, 0];
+  let peak = 0;
+  const report = (part: number, bytes: number) => {
+    loaded[part] = bytes;
+    if (!onProgress) return;
+    const sum = loaded[0] + loaded[1] + loaded[2];
+    peak = Math.max(peak, Math.min(1, sum / totalBytes));
+    onProgress(peak);
+  };
+
+  const extra = (
+    part: number,
+    target: PresignedUpload | null | undefined,
+    blob: Blob | null,
+    what: string,
+  ): Promise<boolean> => {
+    if (!target || !blob) return Promise.resolve(false);
+    return uploadToPresigned(target, blob, (f) => report(part, f * blob.size))
+      .then(() => true)
+      .catch((e) => {
+        console.error(`[upload] ${what} failed, keeping the original`, e);
+        return false;
+      })
+      .finally(() => report(part, blob.size));
+  };
+
+  // The small copies go up beside the photo instead of after it.
+  const thumbDone = extra(1, upload.thumb, thumb, "thumbnail");
+  const posterDone = extra(2, upload.poster, poster, "poster");
+
+  try {
+    await withRetry(() =>
+      uploadToPresigned(upload.media, body, (f) => report(0, f * body.size)),
+    );
+  } catch (e) {
+    // Let the small copies settle, so the cleanup that follows finds them.
+    await Promise.allSettled([thumbDone, posterDone]);
+    throw e;
+  }
+  report(0, body.size);
+
+  return {
+    thumbUploaded: await thumbDone,
+    posterUploaded: await posterDone,
+  };
 }

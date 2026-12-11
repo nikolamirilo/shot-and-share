@@ -117,6 +117,7 @@ export default async function GuestPage({
           allowVideo={tier.video}
           maxFileBytes={tier.maxFileBytes}
           remainingBytes={page.remainingBytes}
+          initialGallery={page.gallery}
         />
       </main>
 

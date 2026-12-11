@@ -31,6 +31,15 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => store.client,
 }));
 
+const removed: string[][] = [];
+vi.mock("@/lib/storage", () => ({
+  storage: {
+    remove: vi.fn(async (keys: string[]) => {
+      removed.push(keys);
+    }),
+  },
+}));
+
 const { POST } = await import("@/app/api/upload/confirm/route");
 
 function reserve(over: Record<string, unknown> = {}) {
@@ -100,6 +109,7 @@ const reservations = () => store.rows("upload_reservations");
 
 beforeEach(() => {
   store.reset();
+  removed.length = 0;
 });
 
 describe("confirming an upload", () => {
@@ -284,5 +294,75 @@ describe("confirming an upload", () => {
 
     expect(await res.json()).toEqual({ confirmed: false, held: false });
     expect(media()).toHaveLength(0);
+  });
+});
+
+describe("cleaning up a failed upload", () => {
+  it("removes the copies that may have landed beside it", async () => {
+    reserve();
+    await POST(request({ mediaUploaded: false, failed: true }));
+    expect(removed).toEqual([
+      [
+        `${EVENT.owner_id}/${EVENT.id}/full/${MEDIA_ID}.jpg`,
+        `${EVENT.owner_id}/${EVENT.id}/thumb/${MEDIA_ID}.webp`,
+      ],
+    ]);
+  });
+
+  it("removes nothing when the photo arrived", async () => {
+    reserve();
+    await POST(request({ mediaUploaded: true, thumbUploaded: true }));
+    expect(removed).toEqual([]);
+  });
+});
+
+describe("confirming in one database call (migration 0029)", () => {
+  it("sends the whole confirm as one call and does nothing else", async () => {
+    store.onRpc("confirm_upload", () => ({ state: "confirmed" }));
+    reserve();
+
+    const res = await POST(
+      request({ mediaUploaded: true, thumbUploaded: true, width: 4032 }),
+    );
+
+    expect(await res.json()).toEqual({ confirmed: true, held: false });
+    expect(store.calls.map((c) => c.fn)).toEqual(["confirm_upload"]);
+    expect(store.calls[0].args).toMatchObject({
+      p_id: MEDIA_ID,
+      p_event: EVENT.id,
+      p_fingerprint: FINGERPRINT,
+      p_media_uploaded: true,
+      p_thumb_uploaded: true,
+      p_poster_uploaded: false,
+      p_width: 4032,
+      p_source: "guest",
+      p_held: false,
+    });
+    // The database did the work, so the app's own tables are untouched.
+    expect(media()).toHaveLength(0);
+  });
+
+  it("reports a held photo", async () => {
+    store.onRpc("confirm_upload", () => ({ state: "held" }));
+    const res = await POST(request({ mediaUploaded: true }));
+    expect(await res.json()).toEqual({ confirmed: true, held: true });
+  });
+
+  it("removes the files the database names for a failed upload", async () => {
+    store.onRpc("confirm_upload", () => ({
+      state: "failed",
+      media_key: "o/e/full/x.jpg",
+      thumb_key: "o/e/thumb/x.webp",
+      poster_key: null,
+    }));
+    const res = await POST(request({ mediaUploaded: false, failed: true }));
+    expect(await res.json()).toEqual({ confirmed: false, held: false });
+    expect(removed).toEqual([["o/e/full/x.jpg", "o/e/thumb/x.webp"]]);
+  });
+
+  it("refuses another guest's upload", async () => {
+    store.onRpc("confirm_upload", () => ({ state: "refused" }));
+    const res = await POST(request({ mediaUploaded: true }));
+    expect(await res.json()).toEqual({ confirmed: false, held: false });
   });
 });

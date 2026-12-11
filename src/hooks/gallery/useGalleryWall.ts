@@ -11,36 +11,49 @@ import { DEFAULT_SORT, type GallerySort } from "@/constants/gallery";
 import { type MediaView } from "@/types/media";
 import { cursorOf } from "@/utils/media-view";
 
+/** The first page of photos, sent with the page itself. */
+export interface InitialWall {
+  items: MediaView[];
+  nextCursor: string | null;
+  total: number | null;
+  counts: GalleryCounts;
+}
+
 export function useGalleryWall({
   token,
   refreshKey,
   onSwitch,
+  initial = null,
 }: {
   token: string;
   refreshKey: number;
   onSwitch?: () => void;
+  initial?: InitialWall | null;
 }) {
-  const [items, setItems] = useState<MediaView[]>([]);
+  const [items, setItems] = useState<MediaView[]>(initial?.items ?? []);
   const [view, setView] = useState<View>("photo");
   const [sort, setSort] = useState<GallerySort>(DEFAULT_SORT);
-  const [counts, setCounts] = useState<GalleryCounts>({
-    photo: null,
-    video: null,
+  const [counts, setCounts] = useState<GalleryCounts>(
+    initial?.counts ?? { photo: null, video: null },
+  );
+  const [total, setTotal] = useState<number | null>(initial?.total ?? null);
+  const [cursor, setCursor] = useState<string | null>(() => {
+    const oldest = initial?.items.at(-1);
+    return initial?.nextCursor && oldest ? cursorOf(oldest, DEFAULT_SORT) : null;
   });
-  const [total, setTotal] = useState<number | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initial);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [tick, setTick] = useState(0);
 
-  const shown = useRef<MediaView[]>([]);
+  const shown = useRef<MediaView[]>(initial?.items ?? []);
   useEffect(() => {
     shown.current = items;
   }, [items]);
 
-  const lastLoadAt = useRef(0);
+  // With a first page in hand, the first refresh waits its normal turn.
+  const lastLoadAt = useRef(initial ? Date.now() : 0);
   const generation = useRef(0);
 
   const load = useCallback(

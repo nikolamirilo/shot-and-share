@@ -277,6 +277,41 @@ export interface Database {
         Args: { p_event: string };
         Returns: undefined;
       };
+      reserve_upload: {
+        Args: {
+          p_id: string;
+          p_event: string;
+          p_owner: string;
+          p_media_key: string;
+          p_thumb_key: string | null;
+          p_poster_key: string | null;
+          p_size: number;
+          p_thumb_size: number;
+          p_poster_size: number;
+          p_media: ReservedMedia;
+        };
+        Returns: boolean;
+      };
+      confirm_upload: {
+        Args: {
+          p_id: string;
+          p_event: string;
+          p_fingerprint: string | null;
+          p_media_uploaded: boolean;
+          p_thumb_uploaded: boolean;
+          p_poster_uploaded: boolean;
+          p_width: number | null;
+          p_height: number | null;
+          p_source: string;
+          p_held: boolean;
+        };
+        Returns: {
+          state: "confirmed" | "held" | "gone" | "refused" | "failed";
+          media_key?: string;
+          thumb_key?: string | null;
+          poster_key?: string | null;
+        };
+      };
       event_stats: {
         Args: { p_event: string };
         Returns: {

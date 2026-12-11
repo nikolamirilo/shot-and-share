@@ -90,7 +90,8 @@ export function Lightbox({
     return () => {
       live = false;
     };
-  }, [token, item]);
+    // The id, not the item: a wall refresh hands over a new object for the same photo.
+  }, [token, item.id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -330,6 +331,16 @@ function Slide({
   const picture = { [PICTURE_ATTR]: "" };
   const stop = (e: React.MouseEvent) => e.stopPropagation();
 
+  // The wall's thumbnail is already downloaded: show it at once, then the sharp copy.
+  const standIn =
+    item.kind !== "video" &&
+    item.width &&
+    item.height &&
+    item.previewUrl &&
+    item.previewUrl !== still
+      ? item.previewUrl
+      : null;
+
   return (
     <div
       aria-hidden={at === 0 ? undefined : true}
@@ -354,9 +365,44 @@ function Slide({
         className={cx(
           "relative flex h-full w-full max-w-2xl items-center justify-center",
           item.kind === "video" && "pb-24",
+          standIn && "[container-type:size]",
         )}
       >
-        {videoUrl ? (
+        {standIn && still ? (
+          <div
+            {...picture}
+            onClick={stop}
+            className="relative overflow-hidden rounded-md shadow-[0_18px_50px_rgba(0,0,0,0.45)]"
+            style={{
+              aspectRatio: `${item.width} / ${item.height}`,
+              // The size the photo itself will take, so nothing moves when it arrives.
+              width: `min(100cqw, calc(100cqh * ${item.width! / item.height!}))`,
+            }}
+          >
+            <img
+              src={standIn}
+              alt=""
+              decoding="async"
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+            {warm && (
+              <Photo
+                src={still}
+                alt=""
+                fill
+                sizes={VIEW_SIZES}
+                onLoad={onLoad}
+                {...(at === 0
+                  ? { priority: true }
+                  : { loading: "eager" as const, fetchPriority: "low" as const })}
+                className={cx(
+                  "object-cover transition-opacity duration-300",
+                  loaded ? "opacity-100" : "opacity-0",
+                )}
+              />
+            )}
+          </div>
+        ) : videoUrl ? (
           <video
             src={videoUrl}
             poster={item.posterUrl ?? undefined}

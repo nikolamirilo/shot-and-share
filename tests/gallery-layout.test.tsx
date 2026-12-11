@@ -62,20 +62,20 @@ describe("the masonry wall", () => {
 });
 
 describe("filling the wall", () => {
-  it("asks for the first ten photographs and no more", () => {
+  it("asks for the first twelve photographs and no more", () => {
     expect(order(markup("grid", photos(25)))).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
     ]);
   });
 
   it("shimmers the ones whose turn has not come", () => {
-    expect(frames(markup("grid", photos(25)))).toBe(15);
+    expect(frames(markup("grid", photos(25)))).toBe(13);
   });
 
   it("takes the turn from the gallery's order, not the column's", () => {
     expect(columns(markup("masonry", photos(25)))).toEqual([
-      [1, 3, 5, 7, 9],
-      [2, 4, 6, 8, 10],
+      [1, 3, 5, 7, 9, 11],
+      [2, 4, 6, 8, 10, 12],
     ]);
   });
 });

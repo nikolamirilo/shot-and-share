@@ -127,7 +127,7 @@ its own quota that each event has filled.
 ```bash
 npm run dev        # development server
 npm run build      # production build
-npm test           # 391 unit tests
+npm test           # unit tests
 npm run typecheck
 npm run lint
 ```
@@ -245,6 +245,13 @@ there is more going on, which is what "looks the same, weighs less" actually
 requires. The budget stops at a quality floor of 0.62: a photo too busy to fit
 at that quality is stored over budget rather than with visible artefacts.
 
+A photo is encoded at most twice. File size moves about 4% per 0.01 of quality,
+so when the first try misses, the second goes straight to the quality that
+should land just under the budget instead of stepping down. The thumbnail has
+its own range, starting at 0.7 with a floor of 0.4 and up to five tries: it is
+shown small, and iPhone thumbnails were landing at three times their budget
+under the full photo's floor.
+
 Measured in headless Chromium on a deliberately hard case (12 MP of pure noise
 saved as a quality-0.92 JPEG, which is the worst thing you can hand an encoder):
 
@@ -337,7 +344,7 @@ So the optimiser is treated as an enhancement that can go away.
 
 A photograph that fails to load through it is asked for again straight from the
 bucket. That costs almost nothing on the wall: what a tile loads is the stored
-thumbnail, already a ~25 KB WebP cut for roughly this size, so the fallback is
+thumbnail, already a small WebP or JPEG cut for roughly this size, so the fallback is
 the same picture unresized rather than a phone pulling two megabytes. Once
 three photographs have had to fall back, the page stops asking the optimiser
 for anything - three failures is not one deleted object, it is the service, and
@@ -616,7 +623,9 @@ printed photo books.
 Stated plainly rather than left to be discovered:
 
 - **The ZIP builder runs in a route handler**, streamed end to end so nothing is
-  buffered, but capped by the platform's function timeout. A 30 GB wedding
+  buffered, but capped by the platform's function timeout. A guest's selection is
+  split into ZIPs of about 150 MB (and at most 100 files) so each part finishes
+  inside it even on a slow phone connection. A 30 GB wedding
   archive will outrun it and belongs in a Lambda or a small Fargate task. Moving
   it is a change of host, not of logic.
 - **Rate limits are per instance.** The real controls belong at the CDN edge,

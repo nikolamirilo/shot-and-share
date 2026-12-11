@@ -8,6 +8,7 @@ import { Uploader } from "@/components/upload/Uploader";
 import type { UploadVariant } from "@/lib/appearance/variants";
 import { markOpened } from "@/lib/client/upload";
 import { type GalleryLayout } from "@/constants/gallery";
+import { type InitialWall } from "@/hooks/gallery/useGalleryWall";
 
 /** Lines up with the cover title. */
 const COLUMN = "mx-auto max-w-3xl px-4 sm:px-5";
@@ -21,6 +22,7 @@ export function GuestExperience({
   allowVideo,
   maxFileBytes,
   remainingBytes,
+  initialGallery = null,
 }: {
   token: string;
   eventId: string;
@@ -30,6 +32,7 @@ export function GuestExperience({
   allowVideo: boolean;
   maxFileBytes: number;
   remainingBytes: number;
+  initialGallery?: InitialWall | null;
 }) {
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -60,6 +63,7 @@ export function GuestExperience({
           token={token}
           refreshKey={refreshKey}
           layout={galleryLayout}
+          initial={initialGallery}
           className={cx(COLUMN, "lg:max-w-[120rem] lg:px-8")}
         />
       )}

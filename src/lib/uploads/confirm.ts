@@ -8,8 +8,10 @@ import type {
   UploadReservationRow,
 } from "@/types/db";
 import { decideReview, screenableKey } from "@/lib/moderation/review";
+import { storage } from "@/lib/storage";
 import { release } from "@/lib/storage/quota";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isMissingFunction } from "@/lib/uploads/reservation";
 
 type MediaInsert = Database["public"]["Tables"]["media"]["Insert"];
 
@@ -17,7 +19,8 @@ export interface ConfirmRequest {
   eventId: string;
   mediaId: string;
   source: MediaSource;
-  claim: (media: ReservedMedia) => boolean;
+  /** The uploader fingerprint the reservation must carry; null for the host. */
+  fingerprint: string | null;
   mediaUploaded: boolean;
   posterUploaded: boolean;
   thumbUploaded: boolean;
@@ -39,6 +42,12 @@ export async function confirmReservation(
   const admin = createAdminClient();
   const { eventId, mediaId } = request;
 
+  // A scan needs the photo's key before the row is written, so it keeps the old steps.
+  if (!request.autoScan) {
+    const quick = await confirmInOneCall(admin, request);
+    if (quick) return quick;
+  }
+
   const { data, error: readError } = await admin
     .from("upload_reservations")
     .select("*")
@@ -59,7 +68,7 @@ export async function confirmReservation(
   const reservation = data as UploadReservationRow;
   const media = reservation.media as ReservedMedia;
 
-  if (!request.claim(media)) {
+  if ((media.uploader_fingerprint ?? null) !== request.fingerprint) {
     return { confirmed: false, because: "refused" };
   }
 
@@ -77,6 +86,11 @@ export async function confirmReservation(
     });
     await discard(request.log, reservation.id);
     await release(eventId, totalBytes);
+    await removeLanded(request.log, [
+      reservation.media_key,
+      reservation.thumb_key,
+      reservation.poster_key,
+    ]);
     return { confirmed: false, because: "failed" };
   }
 
@@ -147,6 +161,70 @@ export async function confirmReservation(
   }
 
   return { confirmed: true, held: review.review_state === "held" };
+}
+
+/** Null when migration 0029 is not applied yet. */
+async function confirmInOneCall(
+  admin: ReturnType<typeof createAdminClient>,
+  request: ConfirmRequest,
+): Promise<ConfirmResult | null> {
+  const { data, error } = await admin.rpc("confirm_upload", {
+    p_id: request.mediaId,
+    p_event: request.eventId,
+    p_fingerprint: request.fingerprint,
+    p_media_uploaded: request.mediaUploaded,
+    p_thumb_uploaded: request.thumbUploaded,
+    p_poster_uploaded: request.posterUploaded,
+    p_width: request.width ?? null,
+    p_height: request.height ?? null,
+    p_source: request.source,
+    p_held: request.requireApproval ?? false,
+  });
+
+  if (error) {
+    if (isMissingFunction(error)) return null;
+    throw new Error(`confirm failed: ${error.message}`);
+  }
+
+  switch (data?.state) {
+    case "confirmed":
+      return { confirmed: true };
+    case "held":
+      return { confirmed: true, held: true };
+    case "gone":
+    case "refused":
+      return { confirmed: false, because: data.state };
+    case "failed":
+      console.error(`[${request.log}] upload did not reach storage`, {
+        eventId: request.eventId,
+        mediaKey: data.media_key,
+        reason: request.reason ?? "not reported",
+      });
+      await removeLanded(request.log, [
+        data.media_key,
+        data.thumb_key,
+        data.poster_key,
+      ]);
+      return { confirmed: false, because: "failed" };
+    default:
+      throw new Error(`confirm returned ${JSON.stringify(data)}`);
+  }
+}
+
+// The thumbnail goes up beside the photo, so it can land when the photo does not.
+async function removeLanded(
+  log: string,
+  keys: Array<string | null | undefined>,
+) {
+  const landed = keys.filter((key): key is string => Boolean(key));
+  try {
+    await storage.remove(landed);
+  } catch (error) {
+    console.error(`[${log}] could not remove a failed upload's files`, {
+      keys: landed,
+      error,
+    });
+  }
 }
 
 async function discard(log: string, id: string) {

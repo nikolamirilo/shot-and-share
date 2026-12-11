@@ -3,14 +3,15 @@
 import {
   FULL_BYTES_PER_MP,
   FULL_IMAGE_FORMAT,
+  FULL_QUALITY,
   type ImageFormat,
   IMAGE_MIME,
-  MAX_QUALITY,
-  MIN_QUALITY,
   POSTER_BYTES_PER_MP,
   POSTER_IMAGE_FORMATS,
-  START_QUALITY,
+  type QualityRange,
   THUMB_BYTES_PER_MP,
+  THUMB_QUALITY,
+  nextQuality,
   THUMB_IMAGE_FORMATS,
   THUMB_MAX_EDGE,
   THUMB_MIN_BYTES,
@@ -99,6 +100,11 @@ function toBlob(
   return new Promise((resolve) => canvas.toBlob(resolve, mime, quality));
 }
 
+function freeCanvas(canvas: HTMLCanvasElement | undefined) {
+  // Safari holds a canvas's pixels until it is resized.
+  if (canvas) canvas.width = canvas.height = 0;
+}
+
 async function encodeToBudget(
   canvas: HTMLCanvasElement,
   format: ImageFormat,
@@ -106,35 +112,43 @@ async function encodeToBudget(
   height: number,
   bytesPerMp: number,
   floor?: number,
+  range: QualityRange = FULL_QUALITY,
 ): Promise<{ blob: Blob; quality: number } | null> {
   const mime = IMAGE_MIME[format];
   const budget = sizeBudget(width, height, bytesPerMp, floor);
 
-  let quality = START_QUALITY;
+  let quality: number | null = range.start;
   let best: { blob: Blob; quality: number } | null = null;
+  let previous: { quality: number; size: number } | undefined;
 
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < range.tries && quality !== null; attempt++) {
     const blob = await toBlob(canvas, mime, quality);
     if (!blob) break;
 
     // A probe can pass and an individual encode still return the PNG fallback.
     if (blob.type !== mime) return null;
 
-    best = { blob, quality };
-    if (blob.size <= budget) {
-      if (blob.size < budget * 0.6 && quality < MAX_QUALITY) {
-        quality = Math.min(MAX_QUALITY, quality + 0.06);
-        continue;
-      }
-      break;
-    }
+    if (!best || isBetter(blob, quality, best, budget)) best = { blob, quality };
 
-    if (quality <= MIN_QUALITY) break;
-    const overshoot = Math.min(0.14, (blob.size / budget - 1) * 0.12);
-    quality = Math.max(MIN_QUALITY, quality - Math.max(0.05, overshoot));
+    const next = nextQuality(quality, blob.size, budget, range, previous);
+    previous = { quality, size: blob.size };
+    quality = next;
   }
 
   return best;
+}
+
+// Highest quality that fits; if none fits, the smallest.
+function isBetter(
+  blob: Blob,
+  quality: number,
+  best: { blob: Blob; quality: number },
+  budget: number,
+): boolean {
+  const fits = blob.size <= budget;
+  const bestFits = best.blob.size <= budget;
+  if (fits !== bestFits) return fits;
+  return fits ? quality > best.quality : blob.size < best.blob.size;
 }
 
 export interface Compression {
@@ -169,12 +183,14 @@ export async function compressImage(
 
   onProgress?.(0.25);
 
+  let fullSurface: ReturnType<typeof draw> = null;
+  let thumbSurface: ReturnType<typeof draw> = null;
   try {
     const sourceWidth = bitmap.width;
     const sourceHeight = bitmap.height;
 
-    const fullSurface = draw(bitmap);
-    const thumbSurface = draw(bitmap, THUMB_MAX_EDGE);
+    fullSurface = draw(bitmap);
+    thumbSurface = draw(bitmap, THUMB_MAX_EDGE);
     bitmap.close();
 
     if (!fullSurface) return { ...empty, sourceWidth, sourceHeight };
@@ -200,6 +216,7 @@ export async function compressImage(
           thumbSurface.height,
           THUMB_BYTES_PER_MP,
           THUMB_MIN_BYTES,
+          THUMB_QUALITY,
         )
       : null;
 
@@ -231,6 +248,9 @@ export async function compressImage(
     } catch {
     }
     return empty;
+  } finally {
+    freeCanvas(fullSurface?.canvas);
+    freeCanvas(thumbSurface?.canvas);
   }
 }
 
@@ -318,6 +338,7 @@ export async function probeVideo(
       canvas.height,
       POSTER_BYTES_PER_MP,
     );
+    freeCanvas(canvas);
 
     return {
       poster: encoded

@@ -30,17 +30,29 @@ export const FAVORITE_IDS_PER_REQUEST = 100;
 /** How many photographs one ZIP download request asks for. */
 export const DOWNLOAD_BATCH = 100;
 
+/**
+ * A new ZIP starts past this size, so one ZIP finishes inside the function's five
+ * minutes even on a slow phone connection.
+ */
+export const ZIP_PART_BYTES = 150 * 1024 * 1024;
+
+/** Assumed for an item whose size the page does not have. */
+export const ZIP_UNKNOWN_ITEM_BYTES = 3 * 1024 * 1024;
+
 /** How many frames a loading wall draws before the first page lands. */
 export const PENDING_TILES = 10;
 
 /** How far ahead of the lightbox the next photographs are fetched. */
-export const PRELOAD_AHEAD = 20;
+export const PRELOAD_AHEAD = 5;
 
-/** How many photographs a loading wall asks the browser to decode at once. */
-export const LOAD_WAVE = 10;
+/**
+ * How many photographs a loading wall fetches at once on a phone. The next one starts
+ * as soon as one finishes; the CDN speaks HTTP/2, so they share one connection.
+ */
+export const LOAD_AT_ONCE = 12;
 
-/** How long a wave waits before giving up and letting the next one start. */
-export const WAVE_TIMEOUT_MS = 6000;
+/** With no image finishing for this long, the ones in flight stop holding the rest. */
+export const LOAD_STALL_MS = 6000;
 
 /** The gallery shapes a host can pick from. */
 export const GALLERY_LAYOUTS = [

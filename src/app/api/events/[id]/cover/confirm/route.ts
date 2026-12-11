@@ -32,7 +32,7 @@ export async function POST(
       eventId: event.id,
       mediaId: body.mediaId,
       source: "cover",
-      claim: (media) => media.uploader_fingerprint === null,
+      fingerprint: null,
       mediaUploaded: body.mediaUploaded && !body.failed,
       posterUploaded: false,
       thumbUploaded: body.thumbUploaded,

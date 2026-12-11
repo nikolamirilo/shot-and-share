@@ -114,12 +114,20 @@ export function createStore() {
   const insertFailures: Record<string, StoredError | undefined> = {};
   const calls: Array<{ fn: string; args: Row }> = [];
   let reserveSucceeds = true;
+  const rpcHandlers: Record<string, (args: Row) => unknown> = {};
+  // Functions from a migration the stub plays as not applied, unless a test says so.
+  const unapplied = ["reserve_upload", "confirm_upload"];
 
   const table = (name: string) => (tables[name] ??= []);
 
   const client = {
     rpc: async (fn: string, args: Row) => {
       calls.push({ fn, args });
+      const handler = rpcHandlers[fn];
+      if (handler) return { data: handler(args), error: null };
+      if (unapplied.includes(fn)) {
+        return { data: null, error: { code: "PGRST202", message: "not found" } };
+      }
       if (fn === "reserve_storage") {
         return { data: reserveSucceeds, error: null };
       }
@@ -155,6 +163,9 @@ export function createStore() {
     failInsert(name: string, error: StoredError | undefined) {
       insertFailures[name] = error;
     },
+    onRpc(fn: string, handler: (args: Row) => unknown) {
+      rpcHandlers[fn] = handler;
+    },
     setReserveSucceeds(value: boolean) {
       reserveSucceeds = value;
     },
@@ -165,6 +176,7 @@ export function createStore() {
       }
       calls.length = 0;
       reserveSucceeds = true;
+      for (const name of Object.keys(rpcHandlers)) delete rpcHandlers[name];
     },
   };
 }
