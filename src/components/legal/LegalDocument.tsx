@@ -6,16 +6,16 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { Eyebrow } from "@/components/ui";
 import { OPERATOR, addressLine } from "@/lib/legal/operator";
 import { LEGAL_PAGES, type LegalSlug, UPDATED } from "@/lib/legal/pages";
-import { breadcrumbSchema, graph } from "@/lib/seo";
+import { breadcrumbSchema, graph, pageMetadata } from "@/lib/seo";
 import { getHeaderUser } from "@/lib/supabase/server";
 
 export function legalMetadata(slug: LegalSlug): Metadata {
   const page = LEGAL_PAGES[slug];
-  return {
+  return pageMetadata({
+    path: `/${slug}`,
     title: page.title,
     description: page.intro,
-    alternates: { canonical: `/${slug}` },
-  };
+  });
 }
 
 export async function LegalDocument({ slug }: { slug: LegalSlug }) {

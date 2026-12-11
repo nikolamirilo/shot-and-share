@@ -17,15 +17,18 @@ import {
   SITE,
   faqSchema,
   graph,
+  pageMetadata,
   softwareApplicationSchema,
 } from "@/lib/seo";
 import { getSessionUser, headerUser } from "@/lib/supabase/server";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/",
   title: `${SITE.name} - every photo your guests take`,
   description: SITE.description,
-  alternates: { canonical: "/" },
-};
+  absoluteTitle: true,
+  hasOwnImage: true,
+});
 
 export default async function LandingPage() {
   const user = hasSupabase ? await getSessionUser() : null;

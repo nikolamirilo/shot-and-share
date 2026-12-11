@@ -10,14 +10,20 @@ import { ButtonLink, Eyebrow } from "@/components/ui";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { hasSupabase } from "@/lib/env";
 import { KEEPING, TIERS, VAT_NOTE, photoCountLabel } from "@/lib/tiers";
-import { breadcrumbSchema, graph, softwareApplicationSchema } from "@/lib/seo";
+import {
+  breadcrumbSchema,
+  graph,
+  pageMetadata,
+  softwareApplicationSchema,
+} from "@/lib/seo";
 import { getSessionUser, headerUser } from "@/lib/supabase/server";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/pricing",
   title: "Pricing",
   description: `One payment per event. A free plan that holds about ${photoCountLabel(TIERS.free.quotaBytes)} photos, and keeping them online afterwards from €${KEEPING.plus.priceEur} a year.`,
-  alternates: { canonical: "/pricing" },
-};
+  hasOwnImage: true,
+});
 
 /** The fine print under the table, split so none of it reads as a wall. */
 const NOTES: Array<[string, string]> = [
