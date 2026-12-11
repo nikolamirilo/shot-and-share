@@ -276,10 +276,11 @@ export interface ProviderOrder {
   createdAt: string | null;
 }
 
-async function get(path: string): Promise<Response> {
+async function get(path: string, signal?: AbortSignal): Promise<Response> {
   return fetch(`${env.creem.apiBase}${path}`, {
     headers: { "x-api-key": env.creem.apiKey ?? "" },
     cache: "no-store",
+    signal,
   });
 }
 
@@ -358,6 +359,56 @@ export async function listRecentOrders(
     }))
     .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
     .slice(0, limit);
+}
+
+export interface StoreStats {
+  grossCents: number;
+  /** After Creem's fees and tax. */
+  netCents: number;
+  payments: number;
+  /** Only when a range is asked for. `start` is in milliseconds. */
+  periods: { start: number; grossCents: number }[];
+}
+
+/**
+ * Creem's own totals: what customers were actually charged, so discount codes are
+ * already taken off. Amounts are converted to `currency`.
+ */
+export async function getStoreStats(options: {
+  currency: "EUR" | "USD";
+  range?: { start: Date; end: Date; interval: "day" | "week" | "month" };
+}): Promise<StoreStats> {
+  const query = new URLSearchParams({ currency: options.currency });
+  if (options.range) {
+    query.set("startDate", String(options.range.start.getTime()));
+    query.set("endDate", String(options.range.end.getTime()));
+    query.set("interval", options.range.interval);
+  }
+
+  const res = await get(`/v1/stats/summary?${query}`, AbortSignal.timeout(10_000));
+  if (!res.ok) {
+    throw new Error(`Creem stats failed: ${res.status} ${await res.text()}`);
+  }
+
+  const body = obj(await res.json());
+  const totals = obj(body.totals);
+  const gross = num(totals.totalRevenue);
+  const net = num(totals.totalNetRevenue);
+  if (gross === null || net === null) {
+    throw new Error("Creem stats came back without revenue totals.");
+  }
+
+  return {
+    grossCents: gross,
+    netCents: net,
+    payments: num(totals.totalPayments) ?? 0,
+    periods: (Array.isArray(body.periods) ? body.periods : []).flatMap((value) => {
+      const period = obj(value);
+      const start = num(period.timestamp);
+      const grossCents = num(period.grossRevenue);
+      return start === null || grossCents === null ? [] : [{ start, grossCents }];
+    }),
+  };
 }
 
 export async function billingPortalUrl(email: string): Promise<string | null> {

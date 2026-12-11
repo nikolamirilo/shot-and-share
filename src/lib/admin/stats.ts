@@ -1,8 +1,9 @@
 import "server-only";
 
 import { countGuestMediaExact } from "@/lib/db/media-repo";
-import { env } from "@/lib/env";
+import { env, hasCreem } from "@/lib/env";
 import { getActiveShareTokens } from "@/lib/events";
+import { getStoreStats } from "@/lib/payments/creem";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { TIERS, type PlanKey } from "@/lib/tiers";
 import { shareUrl } from "@/lib/tokens";
@@ -17,6 +18,9 @@ const DAY_MS = 86_400_000;
 export const MONTHS_SHOWN = 6;
 export const EVENTS_PER_PAGE = 25;
 
+/** Creem converts its totals into this currency. */
+const REVENUE_CURRENCY = "EUR";
+
 /** "other" is a paid row whose tier id is no longer configured. */
 export type PlanBucket = PlanKey | "other";
 export type PlanFilter = "all" | "free" | "paid";
@@ -26,13 +30,19 @@ export interface Money {
   cents: number;
 }
 
+export type Revenue =
+  | { state: "ok"; gross: Money; net: Money; payments: number; testMode: boolean }
+  | { state: "unset" }
+  | { state: "failed" };
+
 export interface MonthRow {
   key: string;
   label: string;
   users: number;
   events: number;
   upgrades: number;
-  revenue: Money[];
+  /** Null when Creem could not be read. */
+  revenue: Money | null;
 }
 
 export interface AdminStats {
@@ -50,7 +60,7 @@ export interface AdminStats {
     storageBytes: number;
     linkOpens: number;
   };
-  sales: { revenue: Money[]; purchases: number; refunds: number };
+  sales: { revenue: Revenue; refunds: number };
   months: MonthRow[];
 }
 
@@ -116,18 +126,49 @@ const MONTH_LABEL = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
-function monthOf(iso: string): string {
-  return new Date(iso).toISOString().slice(0, 7);
+function monthOf(at: string | number): string {
+  return new Date(at).toISOString().slice(0, 7);
 }
 
-function addMoney(into: Map<string, number>, currency: string, cents: number) {
-  into.set(currency, (into.get(currency) ?? 0) + cents);
-}
+/**
+ * Read from Creem, not from `purchases`: those rows can be granted by hand at list
+ * price, while Creem knows what each customer paid after their discount code.
+ */
+export async function loadRevenue(
+  since: Date,
+  now: Date,
+): Promise<{ revenue: Revenue; byMonth: Map<string, number> }> {
+  if (!hasCreem()) return { revenue: { state: "unset" }, byMonth: new Map() };
 
-function toMoney(map: Map<string, number>): Money[] {
-  return [...map]
-    .map(([currency, cents]) => ({ currency, cents }))
-    .sort((a, b) => b.cents - a.cents);
+  try {
+    const [allTime, recent] = await Promise.all([
+      getStoreStats({ currency: REVENUE_CURRENCY }),
+      getStoreStats({
+        currency: REVENUE_CURRENCY,
+        range: { start: since, end: now, interval: "month" },
+      }),
+    ]);
+
+    const byMonth = new Map<string, number>();
+    for (const period of recent.periods) {
+      const key = monthOf(period.start);
+      byMonth.set(key, (byMonth.get(key) ?? 0) + period.grossCents);
+    }
+
+    return {
+      revenue: {
+        state: "ok",
+        gross: { currency: REVENUE_CURRENCY, cents: allTime.grossCents },
+        net: { currency: REVENUE_CURRENCY, cents: allTime.netCents },
+        payments: allTime.payments,
+        testMode: env.creem.isTestMode,
+      },
+      byMonth,
+    };
+  } catch (error) {
+    console.error("[admin] could not read revenue from Creem", error);
+    return { revenue: { state: "failed" }, byMonth: new Map() };
+  }
 }
 
 export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
@@ -138,7 +179,7 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
   );
   const since = firstMonth.toISOString();
 
-  const [userTotal, recentUsers, events, photos, videos, purchases] =
+  const [userTotal, recentUsers, events, photos, videos, purchases, sales] =
     await Promise.all([
       count(admin.from("profiles").select("id", { count: "exact", head: true })),
       readAll((from, to) =>
@@ -163,29 +204,25 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
       readAll((from, to) =>
         admin
           .from("purchases")
-          .select("product, amount_cents, currency, status, created_at")
-          // Test grants from the development checkout are not money.
+          .select("product, status, created_at")
+          // Test grants from the development checkout.
           .neq("provider", "mock")
           .order("created_at")
           .order("id")
           .range(from, to),
       ),
+      loadRevenue(firstMonth, now),
     ]);
 
   const months = new Map<
     string,
-    { users: number; events: number; upgrades: number; revenue: Map<string, number> }
+    { users: number; events: number; upgrades: number }
   >();
   for (let i = 0; i < MONTHS_SHOWN; i++) {
     const d = new Date(
       Date.UTC(firstMonth.getUTCFullYear(), firstMonth.getUTCMonth() + i, 1),
     );
-    months.set(d.toISOString().slice(0, 7), {
-      users: 0,
-      events: 0,
-      upgrades: 0,
-      revenue: new Map(),
-    });
+    months.set(d.toISOString().slice(0, 7), { users: 0, events: 0, upgrades: 0 });
   }
 
   const last30 = now.getTime() - 30 * DAY_MS;
@@ -218,23 +255,14 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
     if (month) month.events += 1;
   }
 
-  const revenue = new Map<string, number>();
-  let paid = 0;
   let refunds = 0;
   for (const purchase of purchases) {
     if (purchase.status === "refunded") refunds += 1;
     if (purchase.status !== "paid") continue;
 
-    paid += 1;
     const month = months.get(monthOf(purchase.created_at));
     if (month && (purchase.product === "plus" || purchase.product === "pro")) {
       month.upgrades += 1;
-    }
-
-    if (purchase.amount_cents) {
-      const currency = (purchase.currency ?? "EUR").toUpperCase();
-      addMoney(revenue, currency, purchase.amount_cents);
-      if (month) addMoney(month.revenue, currency, purchase.amount_cents);
     }
   }
 
@@ -248,7 +276,7 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
       plans,
     },
     media: { photos, videos, storageBytes, linkOpens },
-    sales: { revenue: toMoney(revenue), purchases: paid, refunds },
+    sales: { revenue: sales.revenue, refunds },
     months: [...months]
       .map(([key, month]) => ({
         key,
@@ -256,7 +284,10 @@ export async function loadAdminStats(now = new Date()): Promise<AdminStats> {
         users: month.users,
         events: month.events,
         upgrades: month.upgrades,
-        revenue: toMoney(month.revenue),
+        revenue:
+          sales.revenue.state === "ok"
+            ? { currency: REVENUE_CURRENCY, cents: sales.byMonth.get(key) ?? 0 }
+            : null,
       }))
       .reverse(),
   };

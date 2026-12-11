@@ -115,7 +115,8 @@ filled in.
 guest uploads) and a list of every event with a link to its guest page. Sign in
 with `ADMIN_USERNAME` and `ADMIN_PASSWORD`; leave either unset and the panel
 stays locked. A session lasts 12 hours, and changing the password ends every
-open session.
+open session. Revenue is Creem's own figure, read with `CREEM_API_KEY`, so
+discount codes are already taken off; without the key the tile shows a dash.
 
 ```bash
 npm run dev        # development server

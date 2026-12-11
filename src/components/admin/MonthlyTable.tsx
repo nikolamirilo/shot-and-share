@@ -1,5 +1,5 @@
 import type { MonthRow } from "@/lib/admin/stats";
-import { formatCount, formatMoneyList } from "@/utils/format";
+import { formatCount, formatMoney } from "@/utils/format";
 
 const HEAD = "px-2 pb-2 font-normal first:pl-0 last:pr-0";
 const CELL = "px-2 py-2.5 text-right tabular-nums last:pr-0";
@@ -39,7 +39,11 @@ export function MonthlyTable({ months }: { months: MonthRow[] }) {
               <td className={CELL}>{formatCount(month.users)}</td>
               <td className={CELL}>{formatCount(month.events)}</td>
               <td className={CELL}>{formatCount(month.upgrades)}</td>
-              <td className={CELL}>{formatMoneyList(month.revenue) || "–"}</td>
+              <td className={CELL}>
+                {month.revenue?.cents
+                  ? formatMoney(month.revenue.cents, month.revenue.currency)
+                  : "–"}
+              </td>
             </tr>
           ))}
         </tbody>
