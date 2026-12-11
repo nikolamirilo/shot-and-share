@@ -61,3 +61,38 @@ const COUNT = new Intl.NumberFormat("en-GB");
 export function formatCount(n: number): string {
   return COUNT.format(n);
 }
+
+// en-US because en-GB writes a lower-case "k".
+const COMPACT = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+/** "1,284" below ten thousand, "12.9K" from there up. */
+export function formatCompactCount(n: number): string {
+  return n < 10_000 ? formatCount(n) : COMPACT.format(n);
+}
+
+export function formatMoney(cents: number, currency: string): string {
+  const digits = cents % 100 === 0 ? 0 : 2;
+  try {
+    return new Intl.NumberFormat("en-GB", {
+      style: "currency",
+      currency,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(cents / 100);
+  } catch {
+    // An unknown currency code makes Intl throw.
+    return `${(cents / 100).toFixed(digits)} ${currency}`;
+  }
+}
+
+/** Totals in more than one currency are listed side by side: "€120 + US$30". */
+export function formatMoneyList(
+  amounts: { cents: number; currency: string }[],
+): string {
+  return amounts
+    .map((amount) => formatMoney(amount.cents, amount.currency))
+    .join(" + ");
+}

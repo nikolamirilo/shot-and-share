@@ -109,6 +109,14 @@ only a purchase and the retention job write `expires_at`. Run the migration
 immediately after deploying, and read its header first - it needs four ids
 filled in.
 
+### Admin panel
+
+`/admin` shows site-wide numbers (users, events, free and paid events, revenue,
+guest uploads) and a list of every event with a link to its guest page. Sign in
+with `ADMIN_USERNAME` and `ADMIN_PASSWORD`; leave either unset and the panel
+stays locked. A session lasts 12 hours, and changing the password ends every
+open session.
+
 ```bash
 npm run dev        # development server
 npm run build      # production build

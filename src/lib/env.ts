@@ -117,6 +117,15 @@ export const env = {
     return opt("CRON_SECRET");
   },
 
+  admin: {
+    get username() {
+      return opt("ADMIN_USERNAME");
+    },
+    get password() {
+      return opt("ADMIN_PASSWORD");
+    },
+  },
+
   get moderationProvider(): "rekognition" | "none" {
     return opt("MODERATION_PROVIDER") === "rekognition" ? "rekognition" : "none";
   },
