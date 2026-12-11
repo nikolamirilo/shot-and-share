@@ -87,12 +87,3 @@ export function formatMoney(cents: number, currency: string): string {
     return `${(cents / 100).toFixed(digits)} ${currency}`;
   }
 }
-
-/** Totals in more than one currency are listed side by side: "€120 + US$30". */
-export function formatMoneyList(
-  amounts: { cents: number; currency: string }[],
-): string {
-  return amounts
-    .map((amount) => formatMoney(amount.cents, amount.currency))
-    .join(" + ");
-}

@@ -5,13 +5,13 @@ import { MonthlyTable } from "@/components/admin/MonthlyTable";
 import { PlanSplit } from "@/components/admin/PlanSplit";
 import { StatTile } from "@/components/admin/StatTile";
 import { Card } from "@/components/ui";
-import { MONTHS_SHOWN, loadAdminStats } from "@/lib/admin/stats";
+import { MONTHS_SHOWN, loadAdminStats, type Revenue } from "@/lib/admin/stats";
 import { requireAdmin } from "@/lib/guards/admin";
 import {
   formatBytes,
   formatCompactCount,
   formatCount,
-  formatMoneyList,
+  formatMoney,
 } from "@/utils/format";
 
 export const metadata: Metadata = { title: "Admin overview" };
@@ -20,6 +20,12 @@ export const dynamic = "force-dynamic";
 function shareOf(part: number, whole: number): string {
   const percent = whole > 0 ? Math.round((part / whole) * 100) : 0;
   return `${percent}% of all events`;
+}
+
+function revenueHint(revenue: Revenue): string {
+  if (revenue.state === "unset") return "Creem is not set up here";
+  if (revenue.state === "failed") return "Creem did not answer";
+  return `${formatMoney(revenue.net.cents, revenue.net.currency)} after fees and tax`;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -40,6 +46,7 @@ export default async function AdminOverviewPage() {
 
   const { users, events, media, sales, months } = await loadAdminStats();
   const paidEvents = events.total - events.plans.free;
+  const { revenue } = sales;
 
   return (
     <div className="mx-auto max-w-6xl space-y-9 px-4 py-8 sm:px-5 sm:py-10">
@@ -85,14 +92,22 @@ export default async function AdminOverviewPage() {
           hint={shareOf(paidEvents, events.total)}
         />
         <StatTile
-          label="Revenue"
-          value={formatMoneyList(sales.revenue) || "€0"}
-          hint={`From ${formatCount(sales.purchases)} ${sales.purchases === 1 ? "payment" : "payments"}`}
+          label={revenue.state === "ok" && revenue.testMode ? "Revenue (test mode)" : "Revenue"}
+          value={
+            revenue.state === "ok"
+              ? formatMoney(revenue.gross.cents, revenue.gross.currency)
+              : "–"
+          }
+          hint={revenueHint(revenue)}
         />
         <StatTile
           label="Refunds"
           value={formatCompactCount(sales.refunds)}
-          hint="Payments given back"
+          hint={
+            revenue.state === "ok"
+              ? `Of ${formatCount(revenue.payments)} ${revenue.payments === 1 ? "payment" : "payments"}`
+              : "Payments given back"
+          }
         />
       </Section>
 
@@ -133,7 +148,7 @@ export default async function AdminOverviewPage() {
         <Card className="min-w-0">
           <h2 className="text-h3">Last {MONTHS_SHOWN} months</h2>
           <p className="mt-1 text-small text-ash">
-            New sign-ups, events and paid upgrades per month (UTC).
+            Sign-ups, events, plan upgrades and Creem revenue per month (UTC).
           </p>
           <div className="mt-4">
             <MonthlyTable months={months} />
