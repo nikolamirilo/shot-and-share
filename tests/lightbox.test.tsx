@@ -131,3 +131,29 @@ describe("the strip", () => {
     expect(markup()).toContain("touch-action:pinch-zoom");
   });
 });
+
+describe("while the full photo is on its way", () => {
+  const withThumb = {
+    ...PHOTO,
+    previewUrl: "/thumb/01.webp",
+    fullUrl: "/full/01.jpg",
+  };
+
+  it("shows the wall's thumbnail at once instead of a shimmer", () => {
+    const html = markup({ item: withThumb, prev: null, next: null });
+    expect(html).toContain('src="/thumb/01.webp"');
+    expect(html).not.toContain("shimmer");
+  });
+
+  it("holds the space the photo will take, so nothing jumps when it lands", () => {
+    const html = markup({ item: withThumb, prev: null, next: null });
+    expect(html).toContain("aspect-ratio:1200 / 1600");
+    expect(html).toContain("min(100cqw, calc(100cqh * 0.75))");
+    expect(html).toContain("[container-type:size]");
+  });
+
+  it("keeps the shimmer when there is no thumbnail to show", () => {
+    const html = markup({ prev: null, next: null });
+    expect(html).toContain("shimmer");
+  });
+});

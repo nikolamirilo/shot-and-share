@@ -56,10 +56,6 @@ export async function createReservation(
   const { event, mediaId, poster, thumb } = request;
   const totalBytes = request.bytes + (thumb?.bytes ?? 0) + (poster?.bytes ?? 0);
 
-  if (!(await reserve(event.id, totalBytes))) {
-    return { ok: false, reason: "quota" };
-  }
-
   const row: ReservationInsert = {
     id: mediaId,
     event_id: event.id,
@@ -74,33 +70,44 @@ export async function createReservation(
   };
 
   const admin = createAdminClient();
-  const { error: insertError } = await admin
-    .from("upload_reservations")
-    .insert(row);
+  const reserved = await reserveInOneCall(admin, row);
+  if (reserved === false) return { ok: false, reason: "quota" };
 
-  if (insertError) {
-    await release(event.id, totalBytes);
-    throw new Error(
-      `reservation insert failed (schema must be at migration 0010): ${insertError.message}`,
-    );
+  if (reserved === null) {
+    if (!(await reserve(event.id, totalBytes))) {
+      return { ok: false, reason: "quota" };
+    }
+
+    const { error: insertError } = await admin
+      .from("upload_reservations")
+      .insert(row);
+
+    if (insertError) {
+      await release(event.id, totalBytes);
+      throw new Error(
+        `reservation insert failed (schema must be at migration 0010): ${insertError.message}`,
+      );
+    }
   }
 
   try {
-    const media = await sign(
-      request.key,
-      request.contentType,
-      request.bytes,
-      request.tierId,
-      request.slack ?? 0,
-    );
     // 8 KB of slack, not a percentage: at 25 KB a percentage is smaller than the
     // encoder's own wobble.
-    const thumbUpload = thumb
-      ? await sign(thumb.key, thumb.mime, thumb.bytes, request.tierId, 8 * 1024)
-      : null;
-    const posterUpload = poster
-      ? await sign(poster.key, poster.mime, poster.bytes, request.tierId, 32 * 1024)
-      : null;
+    const [media, thumbUpload, posterUpload] = await Promise.all([
+      sign(
+        request.key,
+        request.contentType,
+        request.bytes,
+        request.tierId,
+        request.slack ?? 0,
+      ),
+      thumb
+        ? sign(thumb.key, thumb.mime, thumb.bytes, request.tierId, 8 * 1024)
+        : null,
+      poster
+        ? sign(poster.key, poster.mime, poster.bytes, request.tierId, 32 * 1024)
+        : null,
+    ]);
 
     return { ok: true, media, thumb: thumbUpload, poster: posterUpload };
   } catch (error) {
@@ -108,6 +115,34 @@ export async function createReservation(
     await release(event.id, totalBytes);
     throw error;
   }
+}
+
+/** Null when migration 0029 is not applied yet. */
+async function reserveInOneCall(
+  admin: ReturnType<typeof createAdminClient>,
+  row: ReservationInsert,
+): Promise<boolean | null> {
+  const { data, error } = await admin.rpc("reserve_upload", {
+    p_id: row.id,
+    p_event: row.event_id,
+    p_owner: row.owner_id,
+    p_media_key: row.media_key,
+    p_thumb_key: row.thumb_key ?? null,
+    p_poster_key: row.poster_key ?? null,
+    p_size: row.size_bytes,
+    p_thumb_size: row.thumb_size_bytes ?? 0,
+    p_poster_size: row.poster_size_bytes ?? 0,
+    p_media: row.media,
+  });
+  if (error) {
+    if (isMissingFunction(error)) return null;
+    throw new Error(`reservation failed: ${error.message}`);
+  }
+  return Boolean(data);
+}
+
+export function isMissingFunction(error: { code?: string }): boolean {
+  return error.code === "PGRST202" || error.code === "42883";
 }
 
 function sign(

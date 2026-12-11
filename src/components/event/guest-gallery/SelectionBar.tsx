@@ -3,10 +3,10 @@
 import { MdClose, MdOutlineFileDownload } from "react-icons/md";
 
 import { ZipParts } from "@/components/event/guest-gallery/ZipParts";
-import { zipPartCount } from "@/hooks/gallery/useZipDownload";
 
 export function SelectionBar({
   count,
+  parts,
   downloading,
   error,
   onExit,
@@ -14,13 +14,14 @@ export function SelectionBar({
   onDownload,
 }: {
   count: number;
+  /** How many ZIPs the download comes in. */
+  parts: number;
   downloading: boolean;
   error: string | null;
   onExit: () => void;
   onClear: () => void;
   onDownload: (part: number) => void;
 }) {
-  const parts = zipPartCount(count);
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 bg-paper shadow-[0_-8px_24px_rgba(0,0,0,0.08)] pb-[max(0.625rem,env(safe-area-inset-bottom))]">

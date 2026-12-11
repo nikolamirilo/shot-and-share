@@ -31,7 +31,7 @@ export async function POST(request: Request) {
       mediaId: body.mediaId,
       source: "guest",
       // Not authentication: it stops one guest's browser confirming another's upload.
-      claim: (media) => media.uploader_fingerprint === body.fingerprint,
+      fingerprint: body.fingerprint,
       mediaUploaded: body.mediaUploaded && !body.failed,
       posterUploaded: body.posterUploaded,
       thumbUploaded: body.thumbUploaded,

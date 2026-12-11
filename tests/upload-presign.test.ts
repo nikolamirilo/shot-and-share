@@ -239,3 +239,24 @@ describe("presigning an upload", () => {
     expect(reservations()).toHaveLength(0);
   });
 });
+
+describe("presigning in one database call (migration 0029)", () => {
+  it("reserves space and writes the reservation in one call", async () => {
+    store.onRpc("reserve_upload", () => true);
+    const res = await POST(request(compressedPhoto));
+    expect(res.status).toBe(200);
+    expect(store.calls.map((c) => c.fn)).toEqual(["reserve_upload"]);
+    expect(store.calls[0].args).toMatchObject({
+      p_size: 1_950_000,
+      p_thumb_size: 25_000,
+      p_poster_size: 0,
+    });
+    expect(store.rows("upload_reservations")).toHaveLength(0);
+  });
+
+  it("refuses when the database says there is no room", async () => {
+    store.onRpc("reserve_upload", () => false);
+    const res = await POST(request(compressedPhoto));
+    expect(res.status).not.toBe(200);
+  });
+});

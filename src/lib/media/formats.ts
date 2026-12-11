@@ -93,6 +93,57 @@ export const MIN_QUALITY = 0.62;
 export const MAX_QUALITY = 0.9;
 export const START_QUALITY = 0.82;
 
+// Thumbnails are shown small, so they can go much lower before it shows.
+export const THUMB_START_QUALITY = 0.7;
+export const THUMB_MIN_QUALITY = 0.4;
+
+export interface QualityRange {
+  start: number;
+  min: number;
+  tries: number;
+}
+
+export const FULL_QUALITY: QualityRange = {
+  start: START_QUALITY,
+  min: MIN_QUALITY,
+  tries: 2,
+};
+
+export const THUMB_QUALITY: QualityRange = {
+  start: THUMB_START_QUALITY,
+  min: THUMB_MIN_QUALITY,
+  tries: 5,
+};
+
+// File size grows about 4% per 0.01 of quality: ln(size) per 1.0 of quality.
+const SIZE_SLOPE = 3.9;
+
+/**
+ * The quality to try next, or null to stop. Aims at 90% of the budget, and uses the
+ * last two tries to measure the slope when it can.
+ */
+export function nextQuality(
+  quality: number,
+  size: number,
+  budget: number,
+  range: QualityRange,
+  previous?: { quality: number; size: number },
+): number | null {
+  if (size <= budget && size >= budget * 0.6) return null;
+
+  let slope = SIZE_SLOPE;
+  if (previous && previous.quality !== quality && previous.size > 0) {
+    const measured =
+      Math.log(size / previous.size) / (quality - previous.quality);
+    if (measured > 0.5 && measured < 20) slope = measured;
+  }
+
+  const target = quality - Math.log(size / (budget * 0.9)) / slope;
+  const next =
+    Math.round(Math.min(MAX_QUALITY, Math.max(range.min, target)) * 100) / 100;
+  return Math.abs(next - quality) < 0.01 ? null : next;
+}
+
 export const THUMB_MAX_EDGE = 640;
 
 // Floor for a thumbnail's budget. The default floor is bigger than its whole budget.

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { cache } from "react";
+
 import { type EventRow } from "@/types/db";
 import { hasSupabase } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -10,9 +12,10 @@ export interface GuestContext {
   tokenId: string;
 }
 
-export async function resolveGuestToken(
-  token: string,
-): Promise<GuestContext | null> {
+/** Cached per render, so a page and its metadata share one lookup. */
+export const resolveGuestToken = cache(lookUpGuestToken);
+
+async function lookUpGuestToken(token: string): Promise<GuestContext | null> {
   if (!looksLikeToken(token)) return null;
 
   if (!hasSupabase) {
@@ -20,21 +23,14 @@ export async function resolveGuestToken(
     return null;
   }
 
-  const admin = createAdminClient();
-  const { data: tokenRow } = await admin
+  // The event comes along in the same query: the database is a round trip away.
+  const { data } = await createAdminClient()
     .from("event_tokens")
-    .select("id, event_id, revoked")
+    .select("id, revoked, events(*)")
     .eq("token_hash", hashToken(token))
     .maybeSingle();
 
-  if (!tokenRow || tokenRow.revoked) return null;
-
-  const { data: event } = await admin
-    .from("events")
-    .select("*")
-    .eq("id", tokenRow.event_id)
-    .maybeSingle();
-
-  if (!event) return null;
-  return { event: event as EventRow, tokenId: tokenRow.id };
+  const row = data as { id: string; revoked: boolean; events: EventRow | null } | null;
+  if (!row || row.revoked || !row.events) return null;
+  return { event: row.events, tokenId: row.id };
 }

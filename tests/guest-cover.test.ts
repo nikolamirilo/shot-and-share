@@ -129,3 +129,21 @@ describe("the guest page cover", () => {
     expect(page.fullScreenCover).toBe(false);
   });
 });
+
+describe("the first page of the wall", () => {
+  it("comes with the page, so photos are in the HTML", async () => {
+    pushCover({ source: "guest", review_state: "approved" });
+    const page = await open();
+    expect(page.gallery).not.toBeNull();
+    expect(page.gallery!.counts).toHaveProperty("photo");
+  });
+
+  it("is not loaded for a private gallery", async () => {
+    EVENT.gallery_visible = false;
+    try {
+      expect((await open()).gallery).toBeNull();
+    } finally {
+      EVENT.gallery_visible = true;
+    }
+  });
+});

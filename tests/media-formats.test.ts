@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   FULL_BYTES_PER_MP,
+  FULL_QUALITY,
   THUMB_BYTES_PER_MP,
+  THUMB_QUALITY,
   THUMB_IMAGE_FORMATS,
   THUMB_MIN_BYTES,
   imageFormatFromMime,
   isUniversallyViewable,
   megapixels,
+  nextQuality,
   normaliseMime,
   sizeBudget,
 } from "@/lib/media/formats";
@@ -83,5 +86,45 @@ describe("object bookkeeping", () => {
   it("charges the event for every object, not just the photo", () => {
     expect(mediaBytes(photo)).toBe(1_975_000);
     expect(mediaBytes(video)).toBe(4_040_000);
+  });
+});
+
+describe("nextQuality", () => {
+  it("stops when the size fits and is not wastefully small", () => {
+    expect(nextQuality(0.82, 90_000, 100_000, FULL_QUALITY)).toBeNull();
+  });
+
+  it("jumps straight to the quality that fits", () => {
+    // 50% over budget: ln(1.5 / 0.9) / 3.9 is about 0.13 lower.
+    expect(nextQuality(0.82, 150_000, 100_000, FULL_QUALITY)).toBe(0.69);
+  });
+
+  it("never goes below the floor, and stops once at it", () => {
+    expect(nextQuality(0.82, 1_000_000, 100_000, FULL_QUALITY)).toBe(
+      FULL_QUALITY.min,
+    );
+    expect(
+      nextQuality(FULL_QUALITY.min, 400_000, 100_000, FULL_QUALITY),
+    ).toBeNull();
+  });
+
+  it("lets thumbnails go lower than full photos", () => {
+    expect(nextQuality(0.7, 300_000, 100_000, THUMB_QUALITY)).toBeLessThan(
+      FULL_QUALITY.min,
+    );
+  });
+
+  it("raises a much too small result", () => {
+    expect(nextQuality(0.82, 30_000, 100_000, FULL_QUALITY)).toBe(0.9);
+  });
+
+  it("uses the slope it measured between two tries", () => {
+    const guessed = nextQuality(0.6, 120_000, 100_000, THUMB_QUALITY)!;
+    const measured = nextQuality(0.6, 120_000, 100_000, THUMB_QUALITY, {
+      quality: 0.7,
+      size: 132_000,
+    })!;
+    // Size barely moved, so it has to go much lower than the default guess.
+    expect(measured).toBeLessThan(guessed);
   });
 });

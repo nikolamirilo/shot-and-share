@@ -115,33 +115,54 @@ function zipResponse(rows: ZipRow[], filename: string): Response {
 }
 
 /**
- * One photo at a time: archiver reads every stream it is handed, and the S3 client
- * allows 50 connections, so handing it them all hung any selection past 50.
+ * One photo at a time into the ZIP, with the next few already opening: archiver reads
+ * every stream it is handed, and the S3 client allows 50 connections, so handing it
+ * them all hung any selection past 50.
  */
+const OPEN_AHEAD = 3;
+
 async function addOneByOne(zip: Archiver, rows: ZipRow[], signal: AbortSignal) {
   const failures: string[] = [];
+  const opening = new Map<number, Promise<Readable>>();
 
-  for (const [index, row] of rows.entries()) {
-    signal.throwIfAborted();
+  const open = (index: number) => {
+    if (index >= rows.length || opening.has(index)) return;
+    const stream = storage.getStream(rows[index].media_key);
+    stream.catch(() => {});
+    opening.set(index, stream);
+  };
 
-    let stream: Readable;
-    try {
-      stream = await storage.getStream(row.media_key);
-    } catch (err) {
-      failures.push(row.id);
-      console.error("[photos/download] skipped", row.id, err);
-      continue;
+  try {
+    for (const [index, row] of rows.entries()) {
+      signal.throwIfAborted();
+      for (let next = index; next <= index + OPEN_AHEAD; next++) open(next);
+
+      let stream: Readable;
+      try {
+        stream = await opening.get(index)!;
+      } catch (err) {
+        failures.push(row.id);
+        console.error("[photos/download] skipped", row.id, err);
+        continue;
+      } finally {
+        opening.delete(index);
+      }
+
+      // Archiver never notices a source that fails halfway, and would wait on it forever.
+      stream.once("error", (err) => zip.destroy(err));
+      const added = once(zip, "entry", { signal });
+      zip.append(stream, { name: zipEntryName(row, index, 3) });
+      try {
+        await added;
+      } catch (err) {
+        stream.destroy();
+        throw err;
+      }
     }
-
-    // Archiver never notices a source that fails halfway, and would wait on it forever.
-    stream.once("error", (err) => zip.destroy(err));
-    const added = once(zip, "entry", { signal });
-    zip.append(stream, { name: zipEntryName(row, index, 3) });
-    try {
-      await added;
-    } catch (err) {
-      stream.destroy();
-      throw err;
+  } finally {
+    // A cancelled download must not leave connections open.
+    for (const pending of opening.values()) {
+      pending.then((stream) => stream.destroy(), () => {});
     }
   }
 

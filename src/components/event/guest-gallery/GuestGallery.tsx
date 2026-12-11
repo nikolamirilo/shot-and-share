@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { MdOutlineExpandMore } from "react-icons/md";
 
 import { FavoritesBar } from "@/components/event/guest-gallery/FavoritesBar";
@@ -11,8 +11,8 @@ import { SelectButton } from "@/components/event/guest-gallery/SelectButton";
 import { SelectionBar } from "@/components/event/guest-gallery/SelectionBar";
 import { useFavoriteItems } from "@/hooks/gallery/useFavoriteItems";
 import { useGallerySelection } from "@/hooks/gallery/useGallerySelection";
-import { useGalleryWall } from "@/hooks/gallery/useGalleryWall";
-import { useZipDownload } from "@/hooks/gallery/useZipDownload";
+import { type InitialWall, useGalleryWall } from "@/hooks/gallery/useGalleryWall";
+import { useZipDownload, zipParts } from "@/hooks/gallery/useZipDownload";
 import { Button, cx } from "@/components/ui";
 import { useFavorites } from "@/hooks/useFavorites";
 import { type GalleryLayout } from "@/constants/gallery";
@@ -22,11 +22,13 @@ export function GuestGallery({
   token,
   refreshKey,
   layout,
+  initial = null,
   className,
 }: {
   token: string;
   refreshKey: number;
   layout: GalleryLayout;
+  initial?: InitialWall | null;
   className?: string;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
@@ -43,7 +45,7 @@ export function GuestGallery({
     clearError();
   }, [clearSelected, clearError]);
 
-  const wall = useGalleryWall({ token, refreshKey, onSwitch });
+  const wall = useGalleryWall({ token, refreshKey, onSwitch, initial });
   const favoriteWall = useFavoriteItems({
     token,
     active: wall.view === "favorites",
@@ -55,6 +57,16 @@ export function GuestGallery({
   const items = showingFavorites ? favoriteWall.items : wall.items;
   const loading = showingFavorites ? favoriteWall.loading : wall.loading;
   const error = showingFavorites ? favoriteWall.error : wall.error;
+
+  const favoriteParts = useMemo(() => {
+    const sizes = new Map(favoriteWall.items.map((i) => [i.id, i.sizeBytes]));
+    return zipParts(favorites.ids, (id) => sizes.get(id));
+  }, [favorites.ids, favoriteWall.items]);
+
+  const selectionParts = useMemo(() => {
+    const sizes = new Map(wall.items.map((i) => [i.id, i.sizeBytes]));
+    return zipParts([...selection.ids], (id) => sizes.get(id));
+  }, [selection.ids, wall.items]);
 
   const activate = useCallback(
     (item: MediaView) => {
@@ -97,10 +109,15 @@ export function GuestGallery({
       {showingFavorites && favorites.ids.length > 0 && (
         <FavoritesBar
           count={favorites.ids.length}
+          parts={favoriteParts.length}
           pending={download.pending}
           error={download.error}
           onDownload={(part) =>
-            download.save(favorites.ids, `favourites-${favorites.ids.length}`, part)
+            download.save(
+              favoriteParts,
+              `favourites-${favorites.ids.length}`,
+              part,
+            )
           }
         />
       )}
@@ -123,6 +140,7 @@ export function GuestGallery({
       {selecting && (
         <SelectionBar
           count={selection.count}
+          parts={selectionParts.length}
           downloading={download.pending}
           error={download.error}
           onExit={() => {
@@ -134,7 +152,7 @@ export function GuestGallery({
             clearError();
           }}
           onDownload={(part) =>
-            download.save([...selection.ids], `photos-${selection.count}`, part)
+            download.save(selectionParts, `photos-${selection.count}`, part)
           }
         />
       )}

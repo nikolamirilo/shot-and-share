@@ -2,12 +2,12 @@
 
 import { useRef, useState } from "react";
 
-import { COMPRESS_AT_ONCE, UPLOAD_AT_ONCE } from "@/constants/upload";
-import type {
-  Item,
-  Phase,
-  UploadQueueOptions,
-} from "@/types/upload";
+import {
+  COMPRESS_AT_ONCE,
+  IN_HAND_AT_ONCE,
+  UPLOAD_AT_ONCE,
+} from "@/constants/upload";
+import type { Item, Phase, UploadQueueOptions } from "@/types/upload";
 import { type Prepared, prepare } from "@/lib/client/prepare";
 import { START, type Stages, runPercent } from "@/lib/client/progress";
 import { sendUpload } from "@/lib/client/send-upload";
@@ -69,25 +69,24 @@ export function useUploadQueue({
     fingerprint: string,
     compressing: <T>(task: () => Promise<T>) => Promise<T>,
     uploading: <T>(task: () => Promise<T>) => Promise<T>,
+    inHand: <T>(task: () => Promise<T>) => Promise<T>,
   ): Promise<boolean> {
     try {
-      const prepared: Prepared = await compressing(async () => {
-        update(item.key, { status: "preparing" });
-        return prepare(item.file, (fraction) =>
-          advance(item.key, { prepare: fraction }),
-        );
-      });
+      await inHand(async () => {
+        const prepared: Prepared = await compressing(async () => {
+          update(item.key, { status: "preparing" });
+          return prepare(item.file, (fraction) =>
+            advance(item.key, { prepare: fraction }),
+          );
+        });
 
-      setSaved((prev) => ({
-        from: prev.from + item.file.size,
-        to: prev.to + (prepared.compressed?.size ?? item.file.size),
-      }));
+        setSaved((prev) => ({
+          from: prev.from + item.file.size,
+          to: prev.to + (prepared.compressed?.size ?? item.file.size),
+        }));
 
-      advance(item.key, { prepare: 1 });
+        advance(item.key, { prepare: 1 });
 
-      await uploading(async () => {
-        update(item.key, { status: "uploading" });
-        setPhase("uploading");
         const result = await sendUpload<{
           confirmed: boolean;
           held?: boolean;
@@ -100,6 +99,14 @@ export function useUploadQueue({
           item.file,
           prepared,
           (fraction) => advance(item.key, { upload: fraction }),
+          {
+            transfer: (task) =>
+              uploading(() => {
+                update(item.key, { status: "uploading" });
+                setPhase("uploading");
+                return task();
+              }),
+          },
         );
 
         if (result.confirmation.held) setHeld((prev) => prev + 1);
@@ -132,9 +139,12 @@ export function useUploadQueue({
 
       const compressing = gate(COMPRESS_AT_ONCE);
       const uploading = gate(UPLOAD_AT_ONCE);
+      const inHand = gate(IN_HAND_AT_ONCE);
 
       const results = await Promise.all(
-        batch.map((item) => runOne(item, fingerprint, compressing, uploading)),
+        batch.map((item) =>
+          runOne(item, fingerprint, compressing, uploading, inHand),
+        ),
       );
 
       setCompleted((prev) => prev + results.filter(Boolean).length);

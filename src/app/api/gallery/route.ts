@@ -1,9 +1,5 @@
 import { ApiError, handle, ok } from "@/lib/api";
-import {
-  countVisibleGuestMedia,
-  listGuestPage,
-  listVisibleGuestMediaByIds,
-} from "@/lib/db/media-repo";
+import { listVisibleGuestMediaByIds } from "@/lib/db/media-repo";
 import { enforceRateLimit } from "@/lib/guards/rate-limit";
 import { requireVisibleGallery } from "@/lib/guards/guest";
 import { coercePageSize, coerceSort } from "@/utils/media-view";
@@ -11,6 +7,7 @@ import { toMediaViews } from "@/lib/media/view";
 import { LIMITS } from "@/constants/limits";
 import { clientIp } from "@/lib/ratelimit";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { loadGalleryPage } from "@/lib/views/gallery-page";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,34 +54,15 @@ export async function GET(request: Request) {
       );
     }
 
-    const [{ rows, nextCursor }, photos, videos] = await Promise.all([
-      listGuestPage(admin, {
-        eventId: ctx.event.id,
-        before,
-        pageSize,
-        kind,
-        sort,
-      }),
-      countVisibleGuestMedia(admin, ctx.event.id, "photo"),
-      countVisibleGuestMedia(admin, ctx.event.id, "video"),
-    ]);
-
-    const total =
-      kind === "photo"
-        ? photos
-        : kind === "video"
-          ? videos
-          : photos === null || videos === null
-            ? null
-            : photos + videos;
+    const page = await loadGalleryPage(ctx.event.id, {
+      before,
+      pageSize,
+      kind,
+      sort,
+    });
 
     return ok(
-      {
-        items: await toMediaViews(rows),
-        nextCursor,
-        total,
-        counts: { photo: photos, video: videos },
-      },
+      page,
       { headers: { "Cache-Control": "no-store, max-age=0" } },
     );
   });

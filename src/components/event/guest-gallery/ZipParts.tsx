@@ -3,7 +3,6 @@
 import { MdOutlineFileDownload } from "react-icons/md";
 
 import { Button, cx } from "@/components/ui";
-import { DOWNLOAD_BATCH } from "@/constants/gallery";
 
 /** One button per ZIP, for a selection too big for one. */
 export function ZipParts({
@@ -20,7 +19,7 @@ export function ZipParts({
   return (
     <div className={cx("flex flex-wrap items-center gap-2", className)}>
       <p className="w-full text-[0.8125rem] text-ash">
-        {parts} ZIPs of up to {DOWNLOAD_BATCH} photos each. Tap each one to save it.
+        Split into {parts} ZIPs so each one saves quickly. Tap each one to save it.
       </p>
       {Array.from({ length: parts }, (_, part) => (
         <Button

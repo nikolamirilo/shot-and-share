@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createStore } from "./stubs/supabase";
+import { DOWNLOAD_BATCH, ZIP_PART_BYTES } from "@/constants/gallery";
+import { zipParts } from "@/hooks/gallery/useZipDownload";
 
 const store = createStore();
 
@@ -144,7 +146,7 @@ describe("POST /api/photos/download", () => {
 });
 
 describe("GET /api/photos/download", () => {
-  it("sends 60 photos with one file open at a time", async () => {
+  it("sends 60 photos with only a few files open at a time", async () => {
     const url = await linkFor(addPhotos(60));
     const res = await GET(new Request(`http://localhost${url}`));
 
@@ -153,7 +155,8 @@ describe("GET /api/photos/download", () => {
     );
     const zip = Buffer.from(await res.arrayBuffer());
     expect(zipEntries(zip)).toBe(60);
-    expect(maxOpen).toBe(1);
+    // The one being written, plus the next three already opening.
+    expect(maxOpen).toBeLessThanOrEqual(4);
   });
 
   it("lists a file it could not read instead of failing the ZIP", async () => {
@@ -176,6 +179,9 @@ describe("GET /api/photos/download", () => {
 
     const res = await GET(new Request(`http://localhost${url}`));
     await expect(res.arrayBuffer()).rejects.toThrow();
+    // The files opened ahead close too, and must not leak into the next test's count.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(open).toBe(0);
   });
 
   it("stops reading storage when the guest cancels", async () => {
@@ -197,7 +203,7 @@ describe("download buttons", () => {
 
   it("offers one download while the favourites fit in one ZIP", () => {
     const html = renderToStaticMarkup(
-      <FavoritesBar count={100} pending={false} error={null} onDownload={noop} />,
+      <FavoritesBar count={100} parts={1} pending={false} error={null} onDownload={noop} />,
     );
     expect(html).toContain("Download all 100");
     expect(html).not.toContain("Part 1");
@@ -205,7 +211,7 @@ describe("download buttons", () => {
 
   it("offers a button per ZIP for a bigger selection", () => {
     const favourites = renderToStaticMarkup(
-      <FavoritesBar count={250} pending={false} error={null} onDownload={noop} />,
+      <FavoritesBar count={250} parts={3} pending={false} error={null} onDownload={noop} />,
     );
     expect(favourites).toContain("Part 3 of 3");
     expect(favourites).not.toContain("Download all");
@@ -213,6 +219,7 @@ describe("download buttons", () => {
     const selection = renderToStaticMarkup(
       <SelectionBar
         count={101}
+        parts={2}
         downloading={false}
         error={null}
         onExit={noop}
@@ -222,5 +229,39 @@ describe("download buttons", () => {
     );
     expect(selection).toContain("Part 2 of 2");
     expect(selection).not.toContain("Preparing");
+  });
+});
+
+describe("splitting a download into ZIPs", () => {
+  const MB = 1024 * 1024;
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `id-${i}`);
+
+  it("keeps a small selection in one ZIP", () => {
+    expect(zipParts(ids(40), () => 2 * MB)).toHaveLength(1);
+  });
+
+  it("starts a new ZIP past the size limit", () => {
+    const parts = zipParts(ids(100), () => 4 * MB);
+    expect(parts.length).toBe(3);
+    expect(parts.flat()).toEqual(ids(100));
+    for (const part of parts) {
+      expect(part.length * 4 * MB).toBeLessThanOrEqual(ZIP_PART_BYTES);
+    }
+  });
+
+  it("never puts more than a request allows in one ZIP", () => {
+    const parts = zipParts(ids(250), () => 1000);
+    expect(parts.map((p) => p.length)).toEqual([
+      DOWNLOAD_BATCH,
+      DOWNLOAD_BATCH,
+      50,
+    ]);
+  });
+
+  it("gives a file bigger than the limit a ZIP of its own", () => {
+    const parts = zipParts(["a", "big", "b"], (id) =>
+      id === "big" ? 400 * MB : MB,
+    );
+    expect(parts).toEqual([["a"], ["big"], ["b"]]);
   });
 });

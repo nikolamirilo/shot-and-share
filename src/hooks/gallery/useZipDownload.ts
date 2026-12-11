@@ -1,12 +1,37 @@
 "use client";
 
-import { DOWNLOAD_BATCH } from "@/constants/gallery";
-
 import { useCallback, useRef, useState } from "react";
 
-/** How many ZIPs a selection of this size comes in. */
-export function zipPartCount(count: number): number {
-  return Math.ceil(count / DOWNLOAD_BATCH);
+import {
+  DOWNLOAD_BATCH,
+  ZIP_PART_BYTES,
+  ZIP_UNKNOWN_ITEM_BYTES,
+} from "@/constants/gallery";
+
+/** Splits a selection into ZIPs by size and count, keeping its order. */
+export function zipParts(
+  ids: string[],
+  sizeOf: (id: string) => number | undefined,
+): string[][] {
+  const parts: string[][] = [];
+  let current: string[] = [];
+  let bytes = 0;
+
+  for (const id of ids) {
+    const size = sizeOf(id) ?? ZIP_UNKNOWN_ITEM_BYTES;
+    const full =
+      current.length >= DOWNLOAD_BATCH ||
+      (current.length > 0 && bytes + size > ZIP_PART_BYTES);
+    if (full) {
+      parts.push(current);
+      current = [];
+      bytes = 0;
+    }
+    current.push(id);
+    bytes += size;
+  }
+  if (current.length > 0) parts.push(current);
+  return parts;
 }
 
 export function useZipDownload(token: string) {
@@ -15,13 +40,12 @@ export function useZipDownload(token: string) {
   const [error, setError] = useState<string | null>(null);
 
   /**
-   * Saves one ZIP's worth of `ids`. A bigger selection is saved a part at a time, each
+   * Saves one of `parts`. A bigger selection is saved a part at a time, each
    * on its own tap: browsers block or question downloads a page starts by itself.
    */
   const save = useCallback(
-    async (ids: string[], name: string, part = 0) => {
-      const parts = zipPartCount(ids.length);
-      const slice = ids.slice(part * DOWNLOAD_BATCH, (part + 1) * DOWNLOAD_BATCH);
+    async (parts: string[][], name: string, part = 0) => {
+      const slice = parts[part] ?? [];
       if (slice.length === 0) return;
 
       setPending(true);
@@ -33,7 +57,10 @@ export function useZipDownload(token: string) {
           body: JSON.stringify({
             token,
             ids: slice,
-            name: parts > 1 ? `${name}-${part + 1}-of-${parts}` : name,
+            name:
+              parts.length > 1
+                ? `${name}-${part + 1}-of-${parts.length}`
+                : name,
           }),
         });
         const data = await res.json().catch(() => null);
