@@ -73,6 +73,21 @@ export function formatCompactCount(n: number): string {
   return n < 10_000 ? formatCount(n) : COMPACT.format(n);
 }
 
+const AVERAGE = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
+
+/** "14.7" below a hundred, "1,284" from there up. */
+export function formatAverage(n: number): string {
+  return n < 100 ? AVERAGE.format(n) : formatCount(Math.round(n));
+}
+
+/** A share from 0 to 1 as a percentage: "0.6%" below ten percent, "42%" above. */
+export function formatShare(share: number): string {
+  const percent = share * 100;
+  if (percent <= 0) return "0%";
+  if (percent < 0.1) return "<0.1%";
+  return `${percent < 10 ? Number(percent.toFixed(1)) : Math.round(percent)}%`;
+}
+
 export function formatMoney(cents: number, currency: string): string {
   const digits = cents % 100 === 0 ? 0 : 2;
   try {
@@ -85,5 +100,21 @@ export function formatMoney(cents: number, currency: string): string {
   } catch {
     // An unknown currency code makes Intl throw.
     return `${(cents / 100).toFixed(digits)} ${currency}`;
+  }
+}
+
+/** Money that fits on a chart bar: "€1.68", "€235", "€1.2K". */
+export function formatMoneyShort(cents: number, currency: string): string {
+  if (Math.abs(cents) < 1000) return formatMoney(cents, currency);
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+      notation: "compact",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: Math.abs(cents) < 100_000 ? 0 : 1,
+    }).format(cents / 100);
+  } catch {
+    return formatMoney(cents, currency);
   }
 }
