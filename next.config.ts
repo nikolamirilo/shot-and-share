@@ -85,7 +85,11 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
         ],
       },
-      { source: "/e/:path*", headers: [noIndex] },
+      {
+        source: "/e/:path*",
+        // The share token is in the URL: send only the origin onward, even to our own pages.
+        headers: [noIndex, { key: "Referrer-Policy", value: "strict-origin" }],
+      },
       { source: "/api/:path*", headers: [noIndex] },
     ];
   },

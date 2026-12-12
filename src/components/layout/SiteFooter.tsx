@@ -1,6 +1,9 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
+import { CookieSettingsButton } from "@/components/analytics/Analytics";
 import { Wordmark } from "@/components/layout/Logo";
+import { GTM_ID } from "@/lib/analytics";
 import { OPERATOR, addressLine } from "@/lib/legal/operator";
 import { LEGAL_ORDER, LEGAL_PAGES } from "@/lib/legal/pages";
 import { SITE } from "@/lib/seo";
@@ -39,7 +42,11 @@ export function SiteFooter() {
             LEGAL_PAGES[slug].navLabel,
             `/${slug}`,
           ])}
-        />
+        >
+          {GTM_ID && (
+            <CookieSettingsButton className={`${LINK} cursor-pointer`} />
+          )}
+        </FooterColumn>
       </div>
 
       <div className="bg-black/15">
@@ -62,12 +69,17 @@ export function SiteFooter() {
   );
 }
 
+const LINK =
+  "inline-block py-1 text-[0.9375rem] text-linen/80 hover:text-linen hover:underline";
+
 function FooterColumn({
   title,
   links,
+  children,
 }: {
   title: string;
   links: Array<[string, string]>;
+  children?: ReactNode;
 }) {
   return (
     <div>
@@ -77,14 +89,12 @@ function FooterColumn({
       <ul className="mt-3 space-y-1">
         {links.map(([label, href]) => (
           <li key={label}>
-            <Link
-              href={href}
-              className="inline-block py-1 text-[0.9375rem] text-linen/80 hover:text-linen hover:underline"
-            >
+            <Link href={href} className={LINK}>
               {label}
             </Link>
           </li>
         ))}
+        {children && <li>{children}</li>}
       </ul>
     </div>
   );

@@ -8,7 +8,7 @@ import { SITE } from "@/lib/seo";
 import { HARD_DELETE_GRACE_DAYS, KEEPING, KEEPING_NAME, TIERS, VAT_NOTE } from "@/lib/tiers";
 
 /** ISO date of the last edit to any legal page; also the sitemap's lastmod for them. */
-export const UPDATED_ON = "2026-10-13";
+export const UPDATED_ON = "2026-12-12";
 
 export const UPDATED = new Date(`${UPDATED_ON}T00:00:00Z`).toLocaleDateString(
   "en-GB",
@@ -239,13 +239,14 @@ const PRIVACY: LegalPage = {
         "Creem - payment, as merchant of record. We send them your email address, which plan you are buying and which event it is for. You give them your card and your billing details directly, on their checkout page, and we never see either. They hold them, and the receipt comes from them.",
         "Resend - sending the emails this product sends, such as the warnings before a storage window ends.",
         "Google - only if you choose to sign in with Google. It is the sign-in provider rather than one of our processors, and all it does is confirm who you are and pass on your name, email address and profile picture.",
+        "Google Analytics, loaded through Google Tag Manager - only if you accept analytics cookies. It records which pages are visited, roughly where from and on what kind of device. It never sees a photograph or a gallery link.",
       ],
     },
     {
       heading: "International data transfers",
       body: [
         "Files are stored in the European Union and the moderation check runs in the same region, so no photograph leaves the EU.",
-        "Some of the companies above are incorporated in the United States and may process account or billing data there. Where they do, the transfer runs on the European Commission's standard contractual clauses.",
+        "Some of the companies above are incorporated in the United States and may process account, billing or analytics data there. Where they do, the transfer runs on the European Commission's standard contractual clauses.",
       ],
     },
     {
@@ -266,8 +267,10 @@ const PRIVACY: LegalPage = {
     {
       heading: "Cookies and tracking technologies",
       body: [
-        "One cookie keeps you signed in. There is no advertising cookie, no analytics cookie, and no third-party tracker on any page of this site.",
-        "The identifier stored in a guest's browser is not a cookie and is not sent to anyone else.",
+        "One cookie keeps you signed in. The site needs it to work, so it is set without asking. There is no advertising cookie.",
+        "Analytics cookies are optional. If you click Accept on the cookie banner, we load Google Tag Manager, which runs Google Analytics. It sets cookies that count visits and show us which pages people read, roughly where they are and what kind of device they use. We use this to improve the site and for nothing else. If you click Decline or ignore the banner, none of it loads. You can change your answer at any time with the Cookie settings link in the site footer.",
+        "Guest galleries never load analytics and never show the banner, so nothing about a guest or a share link reaches Google.",
+        "The identifier stored in a guest's browser, and your answer to the cookie banner, are kept in browser storage rather than a cookie and are not sent to anyone else.",
       ],
     },
     {

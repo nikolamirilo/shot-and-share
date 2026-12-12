@@ -73,6 +73,6 @@ describe("sitemap lastmod", () => {
   });
 
   it("shows the same date on the legal pages", () => {
-    expect(UPDATED).toBe("13 October 2026");
+    expect(UPDATED).toBe("12 December 2026");
   });
 });
