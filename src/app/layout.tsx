@@ -58,9 +58,12 @@ export const metadata: Metadata = {
   },
   verification: {
     google: env.seo.googleVerification,
-    other: env.seo.bingVerification
-      ? { "msvalidate.01": env.seo.bingVerification }
-      : undefined,
+    other: {
+      "p:domain_verify": "7264b22bde136e406ccdac66a49a7900",
+      ...(env.seo.bingVerification
+        ? { "msvalidate.01": env.seo.bingVerification }
+        : {}),
+    },
   },
 };
 
